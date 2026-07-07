@@ -299,21 +299,44 @@ def handleSample(
             tfrecordDir=Path(dbFile=databaseLocation).loadPath("tfrecord")
         )
 
-        # ✅ create TFRecord from RAW image
-        record = tfRecorder.createTFRecord(
-            fileName=imagePath,
-            label=label,
-            labelInit=1  # adjust later
+        #----------------------------------------
+        # Load PSD target from MaterialType table
+        # ----------------------------------------
+
+        db = Database(databaseLocation)
+        db.openConnection()
+
+        materialInfo = db.fetchInfo(
+            """SELECT
+                MT.mm0063,
+                MT.mm0125,
+                MT.mm0250,
+                MT.mm0400,
+                MT.mm0500,
+                MT.mm1000
+            FROM Sample S
+            INNER JOIN MaterialType MT
+                ON MT.MaterialTypeID = S.MaterialTypeID
+            WHERE S.SampleID = ?
+            """,
+            (sampleID,)
         )
+
+        db.closeConnection()
+
+        if not materialInfo:
+            raise ValueError(f"No MaterialType found for SampleID={sampleID}")
+        
+        materialType = [ float(materialInfo[0]["mm0063"]), float(materialInfo[0]["mm0125"]),float(materialInfo[0]["mm0250"]), float(materialInfo[0]["mm0400"]),
+                        float(materialInfo[0]["mm0500"]), float(materialInfo[0]["mm1000"])]
+
+        # ✅ create TFRecord from RAW image
+        record = tfRecorder.createTFRecord(fileName=imagePath, label=label, materialType=materialType)
 
         tfFileName = addDataType(label, "tfrec")
         tfDir = Path(dbFile=databaseLocation).loadPath("tfrecord")
 
-        tfRecorder.saveTFRecord(
-            fileName=tfFileName,
-            filePath=tfDir,
-            TFRecord=record
-        )
+        tfRecorder.saveTFRecord(fileName=tfFileName, filePath=tfDir, TFRecord=record)
 
         # ✅ insert RAW TFRecording
         db = Database(databaseLocation)

@@ -9,7 +9,7 @@ import keras
 class BaseModel(keras.Model):
 
     # space for the properties of the class
-    def trainModel(self, trainDataset: tf.data.Dataset, valDataset: tf.data.Dataset, epochs: int, checkpoint: keras.callbacks.ModelCheckpoint)-> tf.keras.callbacks.History:
+    def fitModel(self, trainDataset: tf.data.Dataset, valDataset: tf.data.Dataset, epochs: int, checkpoint: keras.callbacks.ModelCheckpoint)-> tf.keras.callbacks.History:
         '''trains the model on the training dataset and validates it on the validation dataset for a specified number of epochs and saves the best model using the specified checkpoint
         Args:
             trainDataset: the training dataset to be used for training the model
@@ -23,17 +23,23 @@ class BaseModel(keras.Model):
         # compiles the model with the Adam optimizer, categorical cross-entropy loss, and accuracy metric
         self.compile(
             optimizer="adam",
-            loss="categorical_crossentropy",
-            metrics=["accuracy","mse"]
+            loss="mse",#"categorical_crossentropy",
+            metrics=["mae","mse"]
         )
 
         # trains the model on the training dataset and validates it on the validation dataset for the specified number of epochs and saves the best model using the specified checkpoint
-        history = self.fit(
-            trainDataset,
-            validation_data=valDataset,
-            epochs=epochs,
-            callbacks=[checkpoint]
-        )
+        try:
+            history = self.fit(
+                trainDataset,
+                validation_data=valDataset,
+                epochs=epochs#,
+                #callbacks=[checkpoint]
+            )
+        except Exception as e:
+            print(type(e))
+            print(f"Error during model training: {e}")
+            raise e
+
 
         # resturns history of the training process
         return history
@@ -66,6 +72,19 @@ class AlexNet(BaseModel):
         self.fc7 = keras.layers.Dense(units=4096, activation='relu')
         self.dropout7 = keras.layers.Dropout(rate=0.5)
         self.fc8 = keras.layers.Dense(units=self.numClasses, activation='softmax')
+
+    # module for getting the configuration of the model    
+    def get_config(self):
+
+        # gets the configuration of the model from the base class
+        config = super().get_config()
+
+        # updates the configuration with the number of classes for the output layer
+        config.update({"numClasses": self.numClasses})
+
+        # returns the configuration of the model
+        return config
+
 
     # module for the forward pass of the model
     def call(self, inputs: tf.Tensor)-> tf.Tensor:

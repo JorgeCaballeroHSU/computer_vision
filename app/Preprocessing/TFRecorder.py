@@ -19,14 +19,16 @@ class TFRecorder:
         return tf.train.Feature(bytes_list=tf.train.BytesList(value=[value.encode('utf-8')]))
 
     # module for the creation of TFrecord files
-    def createTFRecord(self, fileName: str, label: str, labelInit: int)-> bytes:
-        ''''creates a TFRecord file from an image file name, label, and labelInit and returns the serialized TFRecord
+    def createTFRecord(self, fileName: str, label: str, materialType: list[float])-> bytes:
+        ''''creates a TFRecord file from an image file name, label, and materialType and returns the serialized TFRecord
         Args:
             fileName: the file name of the image to be recorded
             label: the label of the image to be recorded
-            labelInit: the initial label of the image to be recorded
+            materialType: the material type of the image to be recorded 
+            PSD target vector, e.g. [mm0063, mm0125, mm0250, mm0400, mm0500, mm1000]
+
         Returns:
-            the serialized TFRecord of the image, label, and labelInit
+            the serialized TFRecord of the image, label, and materialType
         '''
 
         # calls the module read and decode for the reading and decoding of the images and labels
@@ -48,7 +50,7 @@ class TFRecorder:
                         int(imageShape[2])
                     ]),
                     'label': self.__stringFeature(label),
-                    'label_init': self.__int64Feature([int(labelInit)])
+                    'material_type': self.__floatFeature(materialType)
                 }
             )
         )
@@ -65,26 +67,24 @@ class TFRecorder:
         Returns:
             the decoded image tensor
         '''
-
-        # reads the image from the file name
-        image = tf.io.read_file(fileName)   
-
-        # decodes the image to a tensor
+        # reads the image file and decodes it into a tensor
+        image = tf.io.read_file(fileName)
         image = tf.image.decode_jpeg(image, channels=3)
 
-        # normalizes the image to the range [-1, 1]
+        # Normalizes the pixel values to be between -0.5 and 0.5
+        
         image = tf.cast(image, tf.float32) / 255.0 - 0.5
 
-        # returns the image tensor
         return image
+
     
-    # module for the reading of TensorFlow records and obtaining the image, label, and labelInit from the record
+    # module for the reading of TensorFlow records and obtaining the image, label, and materialType from the record
     def readTFRecord(self, fileName: str)-> tf.data.Dataset:
-        '''reads a TFRecord file and returns a dataset of images, labels, and labelInit
+        '''reads a TFRecord file and returns a dataset of images, labels, and materialType
         Args:
             fileName: the file name of the TFRecord to be read
         Returns:
-            a dataset of images, labels, and labelInit
+            a dataset of images, labels, and materialType
         '''
 
         # creates a dataset from the TFRecord file
@@ -92,10 +92,10 @@ class TFRecorder:
 
         # defines the feature description for parsing the TFRecord
         featureDescription = {
-            'image': tf.io.VarLenFeature(tf.float32),
-            'shape': tf.io.FixedLenFeature([3], tf.int64),
-            'label': tf.io.FixedLenFeature([], tf.string),
-            'label_init': tf.io.FixedLenFeature([], tf.int64)
+            "image": tf.io.VarLenFeature(tf.float32),
+            "shape": tf.io.FixedLenFeature([3], tf.int64),
+            "label": tf.io.FixedLenFeature([], tf.string),
+            "material_type": tf.io.FixedLenFeature([6], tf.float32)
         }
 
         # defines the parsing function for the TFRecord
@@ -104,9 +104,9 @@ class TFRecorder:
 
             image = tf.reshape(tf.sparse.to_dense(rec['image']), rec['shape'])
             label = rec['label']
-            labelInit = rec['label_init']
+            materialType = rec['material_type']
 
-            return image, label, labelInit
+            return image, label, materialType
 
         # maps the parsing function to the dataset and returns the dataset
         dataset = dataset.map(parseFunction, num_parallel_calls=tf.data.AUTOTUNE)
@@ -114,13 +114,13 @@ class TFRecorder:
         # returns the dataset
         return dataset
     
-    # reads multiple TFRecord files and returns a dataset of images, labels, and labelInit
+    # reads multiple TFRecord files and returns a dataset of images, labels, and materialType
     def readMultipleTFRecords(self, fileNames: list)-> tf.data.Dataset:
-        '''reads multiple TFRecord files and returns a dataset of images, labels, and labelInit
+        '''reads multiple TFRecord files and returns a dataset of images, labels, and materialType
         Args:
             fileNames: a list of file names of the TFRecords to be read
         Returns:
-            a dataset of images, labels, and labelInit
+            a dataset of images, labels, and materialType
         '''
 
         # creates a dataset from the TFRecord files
@@ -133,10 +133,10 @@ class TFRecorder:
 
         # defines the feature description for parsing the TFRecord
         featureDescription = {
-            'image': tf.io.VarLenFeature(tf.float32),
-            'shape': tf.io.FixedLenFeature([3], tf.int64),
-            'label': tf.io.FixedLenFeature([], tf.string),
-            'label_init': tf.io.FixedLenFeature([], tf.int64)
+            "image": tf.io.VarLenFeature(tf.float32),
+            "shape": tf.io.FixedLenFeature([3], tf.int64),
+            "label": tf.io.FixedLenFeature([], tf.string),
+            "material_type": tf.io.FixedLenFeature([6], tf.float32)
         }
 
         # defines the parsing function for the TFRecord
@@ -145,9 +145,9 @@ class TFRecorder:
 
             image = tf.reshape(tf.sparse.to_dense(rec['image']), rec['shape'])
             label = rec['label']
-            labelInit = rec['label_init']
+            materialType = rec['material_type']
 
-            return image, label, labelInit
+            return image, label, materialType
 
         # maps the parsing function to the dataset and returns the dataset
         dataset = dataset.map(parseFunction, num_parallel_calls=tf.data.AUTOTUNE)
@@ -173,7 +173,7 @@ class TFRecorder:
         # returns None
         return None
     
-    def createTFRecordFromTensor(self, image: tf.Tensor, label: str, labelInit: int) -> bytes:
+    def createTFRecordFromTensor(self, image: tf.Tensor, label: str, materialType: list) -> bytes:
 
         imageShape = image.shape
 
@@ -189,7 +189,7 @@ class TFRecorder:
                         int(imageShape[2])
                     ]),
                     'label': self.__stringFeature(label),
-                    'label_init': self.__int64Feature([int(labelInit)])
+                    'material_type': self.__floatFeature(materialType)
                 }
             )
         )

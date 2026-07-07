@@ -1,4 +1,6 @@
 # import required libraries
+import ast
+
 import keras
 from datetime import datetime
 
@@ -12,21 +14,16 @@ import tensorflow as tf
 import os
 
 
-def buildTrainingDataset(
-        records: list,
-        batchSize: int,
-        shuffle: bool = True
-    ) -> tf.data.Dataset:
+def buildTrainingDataset(records: list, batchSize: int, shuffle: bool = True) -> tf.data.Dataset:
 
     """
     Converts sampled TFRecords into a TensorFlow dataset.
     """
 
-    filePaths = [
-        record["FilePath"]
-        for record in records
-    ]
+    # Extracts file paths from the records
+    filePaths = [record["FilePath"] for record in records]
 
+    # Raises an error if no TFRecords are available
     if not filePaths:
         raise ValueError("No TFRecords available")
 
@@ -39,10 +36,7 @@ def buildTrainingDataset(
     )
 
     # Keep only image and class label
-    dataset = dataset.map(
-        lambda image, label, labelInit:
-        (image, labelInit)
-    )
+    dataset = dataset.map(lambda image, label, materialType:(image, materialType))
 
     if shuffle:
         dataset = dataset.shuffle(
@@ -196,21 +190,24 @@ def datasetSampling(clientAnswer: dict, dbFile: str) -> list[list, list]:
     finally:
         db.closeConnection()
 
-
-
 # trains the one architecture or version according the requirements of the user.
 # by architecture is meant to be the type of model, for example ResNet, VGG, etc. and by version is meant an specific set of hyperparameters or combination
 # of training-, testing-, and validation datasets.
 # Trains only one architecture or version of an architecture at a time.
-def trainModel(
-        clientAnswer: dict,
-        dbFile: str
-    ) -> dict | None:
+def trainModel(clientAnswer: dict, dbFile: str) -> dict | None:
+    """Trains a model based on the client's answer and database file.
+    args:
+        clientAnswer (dict): A dictionary containing the client's answer.
+        dbFile (str): The path to the database file.
+    returns:
+        dict: A dictionary containing the model's ID, version ID, version number, dataset ID, status, number of training tiles, and number of validation tiles.
+    """
 
+    # Connects and opens the database connection
     db = Database(dbFile)
-
     db.openConnection()
 
+    # try block to ensure the database connection is closed after the operation
     try:
 
         # --------------------------------------------------
@@ -255,38 +252,96 @@ def trainModel(
                     datetime.now().isoformat()
                 )
             )
+        
+
+        # --------------------------------------------------
+        # compare the hyperparameters of the last version of the model with the hyperparameters provided by the user
+        #---------------------------------------------------        
+
+        # gets the hyperparameters provided by the user      
+        currentConfig = {
+            "DatasetID": clientAnswer["DatasetID"],
+            "LearningRate": clientAnswer["LearningRate"],
+            "BatchSize": clientAnswer["BatchSize"],
+            "Epochs": clientAnswer["Epochs"],
+            "TrainingPercentage": clientAnswer["TrainingPercentage"],
+            "ValidationPercentage": clientAnswer["ValidationPercentage"]
+        }
+
+        # fetch the hyperparameters of the latest version of the model from the database
+        latestVersion = db.fetchInfo(
+            """
+            SELECT H.Hyperparameters,
+                MV.ModelVersion,
+                MV.ModelVersionID
+            FROM ModelVersion MV
+            INNER JOIN Hyperparameter H
+                ON H.HyperparameterID = MV.HyperparameterID
+            WHERE MV.ModelID = ?
+            ORDER BY MV.ModelVersion DESC
+            LIMIT 1
+            """,
+            (modelID,)
+)
+        sameConfiguration = False
+        existingVersionID = None
+        existingVersionNumber = None
+
+        if latestVersion:
+
+            existingVersionID = latestVersion[0]["ModelVersionID"]
+            existingVersionNumber = latestVersion[0]["ModelVersion"]
+
+            storedConfig = ast.literal_eval(
+                latestVersion[0]["Hyperparameters"]
+            )
+
+            sameConfiguration = (storedConfig == currentConfig)
 
         # --------------------------------------------------
         # Determine next version for this model
         # --------------------------------------------------
+        if sameConfiguration:
 
-        versionInfo = db.fetchInfo(
-            """
-            SELECT
-                MAX(ModelVersion) AS MaximumVersion
-            FROM ModelVersion
-            WHERE ModelID = ?
-            """,
-            (
-                modelID,
+            print(
+                "Same training configuration detected. "
+                "Replacing existing model version."
             )
-        )
 
-        newModelVersion = (
-            versionInfo[0]["MaximumVersion"] + 1
-            if versionInfo
-            and versionInfo[0]["MaximumVersion"] is not None
-            else 1
-        )
+            newModelVersion = existingVersionNumber
 
+        else:
+
+            versionInfo = db.fetchInfo(
+                """
+                SELECT
+                    MAX(ModelVersion) AS MaximumVersion
+                FROM ModelVersion
+                WHERE ModelID = ?
+                """,
+                (
+                    modelID,
+                )
+            )
+
+            newModelVersion = (
+                versionInfo[0]["MaximumVersion"] + 1
+                if versionInfo
+                and versionInfo[0]["MaximumVersion"] is not None
+                else 1
+            )
+   
         # --------------------------------------------------
         # Create model
         # --------------------------------------------------
+        
+        # gets MaterialTyp form the database according to the datasetID provided by the user       
+        materialInfo = db.fetchInfo("""SELECT MaterialType FROM Dataset WHERE DatasetID = ?""", (clientAnswer["DatasetID"],))
 
-        modelToBeTrained = ModelFactory().createModel(
-            modelName=clientAnswer["ModelName"],
-            numClasses=clientAnswer["NumClasses"]
-        )
+        # gets the number of classes
+        numClasses = getNumClasses(materialType=materialInfo[0]["MaterialType"])
+        
+        modelToBeTrained = ModelFactory.createModel(modelName=clientAnswer["ModelName"], numClasses=numClasses)
 
         # --------------------------------------------------
         # Sample dataset
@@ -318,8 +373,9 @@ def trainModel(
 
         filePath = (
             f"{clientAnswer['ModelName']}"
-            f"_version_{newModelVersion}.keras"
+            f"_version_{newModelVersion}.weights.h5"
         )
+
 
         checkPoint = keras.callbacks.ModelCheckpoint(
             filepath=filePath,
@@ -330,61 +386,12 @@ def trainModel(
         # --------------------------------------------------
         # Train model
         # --------------------------------------------------
-
-        history = modelToBeTrained.trainModel(
+        history = modelToBeTrained.fitModel(
             trainDataset=trainDataset,
             valDataset=validationDataset,
             epochs=clientAnswer["Epochs"],
-            checkpoint=checkPoint
-        )
-
-        # --------------------------------------------------
-        # Store ModelWeights
-        # --------------------------------------------------
-
-        modelWeightsID, _ = db.insertItemsTable(
-            query="""
-                INSERT INTO ModelWeights
-                (
-                    ModelWeightsPath
-                )
-                VALUES (?)
-            """,
-            values=(
-                filePath,
-            )
-        )
-
-        # --------------------------------------------------
-        # Store Hyperparameters
-        # --------------------------------------------------
-
-        hyperparameterID, _ = db.insertItemsTable(
-            query="""
-                INSERT INTO Hyperparameter
-                (
-                    Hyperparameters
-                )
-                VALUES (?)
-            """,
-            values=(
-                str({
-                    "LearningRate":
-                        clientAnswer["LearningRate"],
-
-                    "BatchSize":
-                        clientAnswer["BatchSize"],
-
-                    "Epochs":
-                        clientAnswer["Epochs"]
-                }),
-            )
-        )
-
-        # --------------------------------------------------
-        # Store Metrics
-        # --------------------------------------------------
-
+            checkpoint=checkPoint )
+        
         metricID, _ = db.insertItemsTable(
             query="""
                 INSERT INTO ModelMetric
@@ -397,40 +404,101 @@ def trainModel(
             """,
             values=(
                 history.history["mse"][-1],
-                history.history.get(
-                    "accuracy",
-                    [None]
-                )[-1],
+                None,
                 history.history["loss"][-1]
             )
         )
 
         # --------------------------------------------------
-        # Store ModelVersion
+        # Store ModelWeights
         # --------------------------------------------------
-
-        modelVersionID, _ = db.insertItemsTable(
+        modelWeightsID, _ = db.insertItemsTable(
             query="""
-                INSERT INTO ModelVersion
+                INSERT INTO ModelWeights
                 (
-                    ModelID,
-                    ModelVersion,
-                    CreatedAt,
-                    ModelMetricID,
-                    HyperparameterID,
-                    ModelWeightsID
+                    ModelWeightsPath
                 )
-                VALUES (?, ?, ?, ?, ?, ?)
+                VALUES (?)
+            """,
+            values=(filePath,)
+        )
+
+        # --------------------------------------------------
+        # Store Hyperparameters
+        # --------------------------------------------------
+        hyperparameterID, _ = db.insertItemsTable(
+            query="""
+                INSERT INTO Hyperparameter
+                (
+                    Hyperparameters
+                )
+                VALUES (?)
             """,
             values=(
-                modelID,
-                newModelVersion,
-                datetime.now().isoformat(),
-                metricID,
-                hyperparameterID,
-                modelWeightsID
+                str(currentConfig),
             )
         )
+
+        # --------------------------------------------------
+        # Store Metrics
+        # --------------------------------------------------      
+        if sameConfiguration:
+
+            modelVersionID = existingVersionID
+
+            # remove previous dataset split
+            db.executeStatement(
+                """
+                DELETE FROM DatasetSplit
+                WHERE ModelVersionID = ?
+                """,
+                (modelVersionID,)
+            )
+
+            # update version metadata
+            db.updateItem(
+                updateStatement="""
+                    UPDATE ModelVersion
+                    SET
+                        CreatedAt = ?,
+                        ModelMetricID = ?,
+                        HyperparameterID = ?,
+                        ModelWeightsID = ?
+                    WHERE ModelVersionID = ?
+                """,
+                Values=(
+                    datetime.now().isoformat(),
+                    metricID,
+                    hyperparameterID,
+                    modelWeightsID,
+                    modelVersionID
+                )
+            )
+
+        else:
+
+            modelVersionID, _ = db.insertItemsTable(
+                query="""
+                    INSERT INTO ModelVersion
+                    (
+                        ModelID,
+                        ModelVersion,
+                        CreatedAt,
+                        ModelMetricID,
+                        HyperparameterID,
+                        ModelWeightsID
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                values=(
+                    modelID,
+                    newModelVersion,
+                    datetime.now().isoformat(),
+                    metricID,
+                    hyperparameterID,
+                    modelWeightsID
+                )
+            )
 
         # --------------------------------------------------
         # Update model status
@@ -522,6 +590,18 @@ def trainModel(
     finally:
 
         db.closeConnection()
+
+
+def getNumClasses(materialType: str) -> int:
+
+    mapping = {
+        "sand": 6,
+        "kies": 5,
+        "mix": 11
+    }
+
+    return mapping[materialType.lower()]
+
 
   
 # defines the fuction to train several models

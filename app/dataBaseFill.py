@@ -144,7 +144,7 @@ def PreprocessingImages(clientAnswer: dict, dbFile: str):
 
                 dataset = tfRecorder.readTFRecord(fullPath)
                 
-                for image, label, labelInit in dataset:
+                for image, label, materialType in dataset:
                     
                     
                     print(
@@ -174,7 +174,7 @@ def PreprocessingImages(clientAnswer: dict, dbFile: str):
                         record = tfRecorder.createTFRecordFromTensor(
                             image=tailedImages[i],
                             label=labelOut,
-                            labelInit=1
+                            materialType=materialType.numpy().tolist()
                         )
 
                         tfRecorder.saveTFRecord(
@@ -338,7 +338,7 @@ def AugmentationImages(clientAnswer: dict, dbFile: str):
             dataset = tfRecorder.readTFRecord(tfPath)
 
             try:
-                image, label, labelInit = next(iter(dataset))
+                image, label, materialType = next(iter(dataset))
             except StopIteration:
                 print(f"❌ Empty TFRecord: {tfPath}")
                 return
@@ -399,7 +399,7 @@ def AugmentationImages(clientAnswer: dict, dbFile: str):
             record = tfRecorder.createTFRecordFromTensor(
                 image=augmented,
                 label=tfLabel,
-                labelInit=int(labelInit.numpy())
+                materialType=materialType.numpy().tolist()
             )
 
             tfRecorder.saveTFRecord(

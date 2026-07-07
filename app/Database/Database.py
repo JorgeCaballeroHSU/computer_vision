@@ -148,6 +148,26 @@ class Database:
         except Exception as e:
             print(f"Error fetching last ID from {tableName}: {e}")
             return None
+        
+    def executeStatement(self, statement: str, values: tuple = ()) -> tuple:
+
+        try:
+
+            cursor = self.conn.cursor()
+
+            cursor.execute(statement, values)
+
+            self.conn.commit()
+
+            return (-1, cursor.rowcount)
+
+        except Error as e:
+
+            print(f"Error executing statement: {e}")
+
+            self.conn.rollback()
+
+            return (-1, -1)
     
 # class to create the tables
 class Schema(Database):

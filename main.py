@@ -503,3 +503,123 @@ def getTrainedModels():
 
     finally:
         db.closeConnection()
+
+@app.get("/prediction/models")
+def getPredictionModels():
+
+    db = Database(databaseLocation)
+
+    db.openConnection()
+
+    try:
+
+        return db.fetchInfo(
+            """
+            SELECT DISTINCT
+                M.ModelName
+
+            FROM Model M
+
+            INNER JOIN ModelVersion MV
+                ON MV.ModelID=M.ModelID
+
+            ORDER BY M.ModelName
+            """
+        )
+
+    finally:
+
+        db.closeConnection()
+
+@app.get("/prediction/versions/{modelName}")
+def getPredictionVersions(modelName:str):
+
+    db = Database(databaseLocation)
+
+    db.openConnection()
+
+    try:
+
+        return db.fetchInfo(
+            """
+            SELECT
+
+                MV.ModelVersion,
+                MV.CreatedAt,
+
+                MM.MSE,
+                MM.r2,
+                MM.loss
+
+            FROM ModelVersion MV
+
+            INNER JOIN Model M
+                ON M.ModelID=MV.ModelID
+
+            INNER JOIN ModelMetric MM
+                ON MM.ModelMetricID=MV.ModelMetricID
+
+            WHERE M.ModelName=?
+
+            ORDER BY MV.ModelVersion DESC
+            """,
+            (modelName,)
+        )
+
+    finally:
+
+        db.closeConnection()
+
+@app.post("/prediction/run")
+async def runPrediction(
+
+    image: UploadFile = File(...),
+
+    model: str = Form(...),
+
+    version: int = Form(...)
+
+):
+    
+# ----------------------------------
+    # SAVE TEMP IMAGE
+    # ----------------------------------
+
+    tempDir = os.path.join(
+        BASE_DIR,
+        "temp_predictions"
+    )
+
+    os.makedirs(
+        tempDir,
+        exist_ok=True
+    )
+
+    imagePath = os.path.join(
+        tempDir,
+        image.filename
+    )
+
+    with open(imagePath, "wb") as buffer:
+
+        buffer.write(
+            await image.read()
+        )
+
+    # ----------------------------------
+    # RUN PREDICTION
+    # ----------------------------------
+
+    results = prediction(
+
+        imagePath=imagePath,
+        modelName=model,
+        modelVersion=version,
+        dbFile=databaseLocation
+
+    )
+
+    return {
+        "success": True,
+        "fractions": results
+    }

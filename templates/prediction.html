@@ -1,51 +1,877 @@
 <!DOCTYPE html>
 <html>
-<head><title>Prediction</title></head>
-<style>
+    <head>
+        <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+        <title>Prediction</title>
+    </head>
+    <style>
 
-    /* HEADER */
-    header {
-        display: flex;
-        align-items: center;
-        background: white;
-        padding: 10px;
-        border-bottom: 1px solid #ccc;
-    }
+        /* HEADER */
+        header {
+            display: flex;
+            align-items: center;
+            background: white;
+            padding: 10px;
+            border-bottom: 1px solid #ccc;
+        }
 
-    header h1 {
+        header h1 {
+            text-align: center;
+            flex: 1;
+        }
+        header img {
+            height: 70px;
+            margin-right: 10px;
+            margin-left: 10px;
+        }
+
+        body {
+        margin: 0;
+        font-family: Arial, sans-serif;
+        background: #f4f6f8;
         text-align: center;
-        flex: 1;
-    }
-    header img {
-        height: 70px;
-        margin-right: 10px;
-        margin-left: 10px;
-    }
+        }
 
-    body {
-      margin: 0;
-      font-family: Arial, sans-serif;
-      background: #f4f6f8;
-      text-align: center;
-    }
+        .container {
+            width: 90%;
+            margin: 20px auto;
+        }
 
-</style>
-<body>
-     <!-- This is the header of the web page. Logo of the department title and logo of the university-->
-    <header>
+        .card {
+            background: white;
+            border-radius: 10px;
+            padding: 20px;
+            margin-bottom: 20px;
+            box-shadow: 0px 2px 5px rgba(0,0,0,0.1);
+            text-align: left;
+        }
 
-        <!--This contains the logo of the department-->
-        <img src="../static/Geotechnical Department.png">
+        .card h2 {
+            margin-top: 0;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        table th,
+        table td {
+            border: 1px solid #ddd;
+            padding: 8px;
+        }
+
+        table th {
+            background: #f2f2f2;
+        }
+
+        .preview {
+            margin-top: 15px;
+            text-align: center;
+        }
+
+        .preview img {
+            width: 100%;
+            max-width: 500px;
+            max-height: 500px;
+            display: none;        
+            border: 1px solid #ddd;
+            border-radius: 5px;
+        }
+
+        button {
+            padding: 8px 12px;
+            background: #8a1538;
+            color: white;
+            border: none;
+            cursor: pointer;
+        }
+
+        button:hover {
+            background: #a61d46;
+        }
+
+        .result-layout {
+            display: flex;
+            gap: 20px;
+            align-items: flex-start;
+        }
+
+        .left-column {
+            flex: 0.9;
+        }
+
+        .right-column {
+            flex: 1.1;
+        }
+
         
-        <!--Here is the titel of the web page-->
-        <h1>GrainLens</h1>
+        #psdChart {
+            width: 100% !important;
+            height: 500px !important;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(3,1fr);
+            gap: 15px;
+        }
+
+        .stat-card {
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            padding: 15px;
+            text-align: center;
+            background: #fafafa;
+        }
+
+        .stat-card h3 {
+            margin: 0;
+            color: #8a1538;
+        }
+
+        #footer {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: #8a1538;
+            color: white;
+            padding: 10px 20px;
+        }
+
+        .footer-left,
+        .footer-right {
+            width: 30%;
+        }
+
+        .footer-center {
+            width: 40%;
+            text-align: center;
+        }
+
+        label {
+        display: block;
+        margin-top: 15px;
+    }
+
+        input,
+        select {
+            width: 100%;
+            margin-top: 5px;
+            padding: 8px;
+            box-sizing: border-box;
+            border: 1px solid #ccc;
+            border-radius: 5px;
+        }
+    </style>
+
+
+    <body>
+        <!-- This is the header of the web page. Logo of the department title and logo of the university-->
+        <header>
+
+            <!--This contains the logo of the department-->
+            <img src="../static/Geotechnical Department.png">
+            
+            <!--Here is the titel of the web page-->
+            <h1>GrainLens</h1>
+            
+            <!-- here goes the logo of the university-->
+            <img src="../static/Uni-Logo.jpeg">
         
-        <!-- here goes the logo of the university-->
-        <img src="../static/Uni-Logo.jpeg">
+        </header>
+
     
-    </header>
+        <div class="container">
 
-  <h1>Prediction Page</h1>
-  index.html
-</body>
+            <div class="result-layout">
+
+                <div class="left-column">
+                    <div class="card">
+
+                        <h2>Prediction Configuration</h2>
+
+                        <label>Model</label>
+                        <select id="model">
+                            <option>Select a model...</option>
+                        </select>
+
+                        <label>Version</label>
+                        
+                        <select id="version">
+                            <option>Select a version...</option>
+                        </select>
+                        
+                        <label>Prediction Image</label>
+                        
+                        <input
+                            type="file"
+                            id="imageInput"
+                            accept="image/*">
+
+                        <div class="preview">
+                            <img id="imagePreview">
+                        </div>
+
+                        <button id="predictButton">
+                            Predict PSD
+                        </button>
+
+                    </div>
+                    
+                </div>
+
+                <div class="right-column">
+                    <div class="card">
+
+                        <h2>Predicted Fractions</h2>
+
+                        <table id="fractionsTable">
+
+                            <thead>
+                                <tr>
+                                    <th>Fraction [mm]</th>
+                                    <th>Percentage [%]</th>
+                                </tr>
+                            </thead>
+
+                            <tbody></tbody>
+
+                        </table>
+
+                    </div>
+
+                    <div class="card">
+
+                        <h2>Cumulative PSD</h2>
+
+                        <table id="cumulativeTable">
+
+                            <thead>
+                                <tr>
+                                    <th>Diameter [mm]</th>
+                                    <th>Passing [%]</th>
+                                </tr>
+                            </thead>
+
+                            <tbody></tbody>
+
+                        </table>
+
+                    </div>
+
+                    <div class="card">
+
+                        <h2>Cumulative PSD Curve</h2>
+
+                        <canvas id="psdChart"></canvas>
+
+                    </div>
+
+                    <div class="card">
+
+                        <h2>Geotechnical Parameters</h2>
+
+                        <div id="statistics">
+
+                            
+                            <div class="stats-grid">
+
+                                <div class="stat-card">
+                                    <h3>D10</h3>
+                                    <span id="D10">-</span>
+                                </div>
+
+                                <div class="stat-card">
+                                    <h3>D30</h3>
+                                    <span id="D30">-</span>
+                                </div>
+
+                                <div class="stat-card">
+                                    <h3>D50</h3>
+                                    <span id="D50">-</span>
+                                </div>
+
+                                <div class="stat-card">
+                                    <h3>D60</h3>
+                                    <span id="D60">-</span>
+                                </div>
+
+                                <div class="stat-card">
+                                    <h3>Cu</h3>
+                                    <span id="Cu">-</span>
+                                </div>
+
+                                <div class="stat-card">
+                                    <h3>Cc</h3>
+                                    <span id="Cc">-</span>
+                                </div>
+
+                            </div>
+
+                        </div>
+
+                    </div>
+
+                    <div class="card">
+
+                        <h2>Prediction Metadata</h2>
+
+                        <div id="predictionInformation">
+
+                            
+                            <table>
+
+                            <tr>
+                                <td>Model</td>
+                                <td id="metaModel">-</td>
+                            </tr>
+
+                            <tr>
+                                <td>Version</td>
+                                <td id="metaVersion">-</td>
+                            </tr>
+
+                            <tr>
+                                <td>Inference Time</td>
+                                <td id="metaTime">-</td>
+                            </tr>
+
+                            <tr>
+                                <td>Date</td>
+                                <td id="metaDate">-</td>
+                            </tr>
+                            
+                            <tr>
+                                <td>Image</td>
+                                <td id="metaImage">-</td>
+                            </tr>
+
+
+                            </table>
+
+                        </div>
+
+                    </div>
+
+                </div>
+
+            </div>
+
+        </div>
+
+        <!-- ✅ SAME FOOTER -->
+        <footer id="footer">
+            <div class="footer-left">
+            <strong>Betreuer</strong><br>
+                Sascha Henke<br>
+                Univ.-Prof. Dr.–Ing. habil <br>
+                📧 sascha.henke@hsu-hh.de <br>
+                📞 +49406541-3351
+            </div>
+
+            <div class="footer-center">
+                Computer Vision Projekt
+            </div>
+
+            <div class="footer-right">
+                <strong>Wissenschaftlicher Mitarbeiter</strong><br>
+                Jorge Enrique Caballero Castillo<br>
+                M.Sc.KI (Student), M.Sc. Geologie, B.Sc. Computerwissenschaft, B.Sc.Geoingenieurwesen  <br>
+                📧 caballej@hsu-hh.de <br>
+                📞 +49406541-2927
+            </div>
+        </footer>
+        <script>
+            let psdChart = null;
+
+            /* =========================
+            IMAGE PREVIEW
+            ========================= */
+
+            document
+            .getElementById("imageInput")
+            .addEventListener("change", function(event){
+
+                const file = event.target.files[0];
+
+                if(!file) return;
+
+                const preview =
+                    document.getElementById("imagePreview");
+
+                preview.src =
+                    URL.createObjectURL(file);
+
+                preview.style.display = "block";
+
+            });
+
+            /* =========================
+            LOAD MODELS
+            ========================= */
+
+            async function loadModels() {
+
+                try {
+
+                    const response =
+                        await fetch("/prediction/models");
+
+                    const models =
+                        await response.json();
+
+                    const select =
+                        document.getElementById("model");
+
+                    select.innerHTML = '<option value="">Select a model...</option>';
+
+                    models.forEach(model => {
+
+                        const option =
+                            document.createElement("option");
+
+                        option.value =
+                            model.ModelName;
+
+                        option.textContent =
+                            model.ModelName;
+
+                        select.appendChild(option);
+
+                    });
+
+                }
+                catch(error) {
+
+                    console.error(
+                        "Error loading models:",
+                        error
+                    );
+
+                }
+
+            }
+
+            /* =========================
+            LOAD VERSIONS
+            ========================= */
+
+            async function loadVersions(modelName) {
+
+                try {
+
+                    const response =
+                        await fetch(
+                            `/prediction/versions/${modelName}`
+                        );
+
+                    const versions =
+                        await response.json();
+
+                    const select =
+                        document.getElementById("version");
+
+                    select.innerHTML = '<option value="">Select a version...</option>';
+
+                    versions.forEach(version => {
+
+                        const option =
+                            document.createElement("option");
+
+                        option.value =
+                            version.ModelVersion;
+
+                        option.textContent =
+                            `Version ${version.ModelVersion}`;
+
+                        select.appendChild(option);
+
+                    });
+
+                }
+                catch(error) {
+
+                    console.error(
+                        "Error loading versions:",
+                        error
+                    );
+
+                }
+
+            }
+
+            /* =========================
+            MODEL CHANGED
+            ========================= */
+
+            document
+            .getElementById("model")
+            .addEventListener("change", function() {
+
+                loadVersions(this.value);
+
+            });
+
+            /* =========================
+            PREDICT BUTTON
+            ========================= */
+
+            document
+            .getElementById("predictButton")
+            .addEventListener("click", predictPSD);
+
+            /* =========================
+            PREDICT PSD
+            ========================= */
+
+            async function predictPSD() {
+
+                const model =
+                    document.getElementById("model").value;
+
+                const version =
+                    document.getElementById("version").value;
+
+                const image =
+                    document
+                    .getElementById("imageInput")
+                    .files[0];
+
+                if(!model) {
+
+                    alert("Please select a model.");
+                    return;
+
+                }
+
+                if(!image) {
+
+                    alert("Please select an image.");
+                    return;
+
+                }
+
+                if(!version){
+
+                    alert(
+                        "Please select a model version."
+                    );
+
+                    return;
+                }
+
+                try {
+
+                    const formData =
+                        new FormData();
+
+                    formData.append(
+                        "image",
+                        image
+                    );
+
+                    formData.append(
+                        "model",
+                        model
+                    );
+
+                    formData.append(
+                        "version",
+                        version
+                    );
+
+                    const startTime =
+                        performance.now();
+
+                    const response =
+                        await fetch(
+                            "/prediction/run",
+                            {
+                                method: "POST",
+                                body: formData
+                            }
+                        );
+
+                    const result =
+                        await response.json();
+
+                    const endTime =
+                        performance.now();
+ 
+                    if(!result.fractions){
+
+                        alert(
+                            "No prediction received."
+                        );
+
+                        return;
+                    }
+                    
+                    fillFractionTable(
+                        result.fractions
+                    );
+
+                    const cumulative =
+                        buildCumulative(
+                            result.fractions
+                        );
+
+                    fillCumulativeTable(
+                        cumulative
+                    );
+
+                    drawChart(
+                        cumulative
+                    );
+
+                    fillMetadata(
+                        model,
+                        version,
+                        image.name,
+                        Math.round(
+                            endTime - startTime
+                        )
+                    );
+
+                }
+                catch(error) {
+
+                    console.error(
+                        "Prediction error:",
+                        error
+                    );
+
+                    alert(
+                        "Prediction failed."
+                    );
+
+                }
+
+            }
+
+            /* =========================
+            FRACTIONS TABLE
+            ========================= */
+
+            function fillFractionTable(fractions) {
+
+                const tbody =
+                    document.querySelector(
+                        "#fractionsTable tbody"
+                    );
+
+                tbody.innerHTML = "";
+
+                Object.entries(fractions)
+                    .forEach(([size,value]) => {
+
+                    const row =
+                        document.createElement("tr");
+
+                    row.innerHTML = `
+                        <td>${size}</td>
+                        <td>${Number(value).toFixed(2)}</td>
+                    `;
+
+                    tbody.appendChild(row);
+
+                });
+
+            }
+
+            /* =========================
+            CUMULATIVE PSD
+            ========================= */
+
+            function buildCumulative(fractions) {
+
+                let cumulative = {};
+
+                let running = 0;
+
+                Object.entries(fractions)
+                    .forEach(([size,value]) => {
+
+                    running += Number(value);
+
+                    cumulative[size] =
+                        running;
+
+                });
+
+                return cumulative;
+
+            }
+
+            /* =========================
+            CUMULATIVE TABLE
+            ========================= */
+
+            function fillCumulativeTable(cumulative) {
+
+                const tbody =
+                    document.querySelector(
+                        "#cumulativeTable tbody"
+                    );
+
+                tbody.innerHTML = "";
+
+                Object.entries(cumulative)
+                    .forEach(([size,value]) => {
+
+                    const row =
+                        document.createElement("tr");
+
+                    row.innerHTML = `
+                        <td>${size}</td>
+                        <td>${value.toFixed(2)}</td>
+                    `;
+
+                    tbody.appendChild(row);
+
+                });
+
+            }
+
+            /* =========================
+            CHART
+            ========================= */
+            function drawChart(cumulative) {
+
+                const ctx =
+                    document
+                    .getElementById("psdChart")
+                    .getContext("2d");
+
+                if(psdChart) {
+
+                    psdChart.destroy();
+
+                }
+
+                psdChart = new Chart(ctx, {
+
+                    type: "line",
+
+                    data: {
+
+                        labels:
+                            Object.keys(cumulative),
+
+                        datasets: [
+
+                            {
+                                label:
+                                    "PSD Curve",
+
+                                data:
+                                    Object.values(
+                                        cumulative
+                                    ),
+
+                                borderColor:
+                                    "#8a1538",
+
+                                fill: false,
+
+                                tension: 0.1
+
+                            }
+
+                        ]
+                    },
+
+                    options: {
+
+                        responsive: true,
+
+                        scales: {
+
+                            y: {
+
+                                min: 0,
+                                max: 100,
+
+                                title: {
+
+                                    display: true,
+
+                                    text:
+                                    "Passing [%]"
+
+                                }
+
+                            },
+
+                            x: {
+
+                                type: "logarithmic",
+
+                                title: {
+
+                                    display: true,
+
+                                    text:
+                                    "Diameter [mm]"
+
+                                }
+
+                            }
+
+                        }
+
+                    }
+
+                });
+
+            }
+
+            /* =========================
+            METADATA
+            ========================= */
+
+            function fillMetadata(
+                model,
+                version,
+                imageName,
+                inferenceTime
+            ) {
+
+                document
+                .getElementById("metaModel")
+                .textContent =
+                    model;
+
+                document
+                .getElementById("metaVersion")
+                .textContent =
+                    version;
+
+                document
+                .getElementById("metaTime")
+                .textContent =
+                    inferenceTime + " ms";
+
+                document
+                .getElementById("metaDate")
+                .textContent =
+                    new Date()
+                    .toLocaleString();
+
+                document
+                .getElementById("metaImage")
+                .textContent =
+                    imageName;
+
+            }
+
+            /* =========================
+            INITIALIZE
+            ========================= */
+
+            loadModels();
+
+        </script>
+    </body>
 </html>

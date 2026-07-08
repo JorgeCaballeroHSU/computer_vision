@@ -152,80 +152,34 @@ class AlexNet(BaseModel):
 
 # defines the convolutional neural network VGG19 model
 class VGG19(BaseModel):
-    # space for the properties of the class
 
-    # module for the initialization of the class
-    def __init__(self, numClasses: int):
-        super(VGG19, self).__init__()
+    def __init__(self, numClasses):
 
-        # initializes the properties of the class
-        self.numClasses = numClasses
+        super().__init__()
 
-        # defines the layers of the model
-        self.conv1_1 = keras.layers.Conv2D(filters=64, kernel_size=(3, 3), strides=1, activation='relu', padding='same')
-        self.conv1_2 = keras.layers.Conv2D(filters=64, kernel_size=(3, 3), strides=1, activation='relu', padding='same')
-        self.pool1 = keras.layers.MaxPooling2D(pool_size=(2, 2), strides=2)
-        self.conv2_1 = keras.layers.Conv2D(filters=128, kernel_size=(3, 3), strides=1, activation='relu', padding='same')
-        self.conv2_2 = keras.layers.Conv2D(filters=128, kernel_size=(3, 3), strides=1, activation='relu', padding='same')
-        self.pool2 = keras.layers.MaxPooling2D(pool_size=(2, 2), strides=2)
-        self.conv3_1 = keras.layers.Conv2D(filters=256, kernel_size=(3, 3), strides=1, activation='relu', padding='same')
-        self.conv3_2 = keras.layers.Conv2D(filters=256, kernel_size=(3, 3), strides=1, activation='relu', padding='same')
-        self.conv3_3 = keras.layers.Conv2D(filters=256, kernel_size=(3, 3), strides=1, activation='relu', padding='same')
-        self.conv3_4 = keras.layers.Conv2D(filters=256, kernel_size=(3, 3), strides=1, activation='relu', padding='same')
-        self.pool3 = keras.layers.MaxPooling2D(pool_size=(2, 2), strides=2)
-        self.conv4_1 = keras.layers.Conv2D(filters=512, kernel_size=(3, 3), strides=1, activation='relu', padding='same')
-        self.conv4_2 = keras.layers.Conv2D(filters=512, kernel_size=(3, 3), strides=1, activation='relu', padding='same')
-        self.conv4_3 = keras.layers.Conv2D(filters=512, kernel_size=(3, 3), strides=1, activation='relu', padding='same')
-        self.conv4_4 = keras.layers.Conv2D(filters=512, kernel_size=(3, 3), strides=1, activation='relu', padding='same')
-        self.pool4 = keras.layers.MaxPooling2D(pool_size=(2, 2), strides=2)
-        self.conv5_1 = keras.layers.Conv2D(filters=512, kernel_size=(3, 3), strides=1, activation='relu', padding='same')
-        self.conv5_2 = keras.layers.Conv2D(filters=512, kernel_size=(3, 3), strides=1, activation='relu', padding='same')
-        self.conv5_3 = keras.layers.Conv2D(filters=512, kernel_size=(3, 3), strides=1, activation='relu', padding='same')
-        self.conv5_4 = keras.layers.Conv2D(filters=512, kernel_size=(3, 3), strides=1, activation='relu', padding='same')
-        self.pool5 = keras.layers.MaxPooling2D(pool_size=(2, 2), strides=2)
-        self.flatten = keras.layers.Flatten()
-        self.fc6 = keras.layers.Dense(units=4096, activation='relu')
-        self.dropout6 = keras.layers.Dropout(rate=0.5)
-        self.fc7 = keras.layers.Dense(units=4096, activation='relu')
-        self.dropout7 = keras.layers.Dropout(rate=0.5)
-        self.fc8 = keras.layers.Dense(units=self.numClasses, activation='softmax')  
+        self.backbone = keras.applications.VGG19(
+            include_top=False,
+            weights=None,
+            input_shape=(512, 512, 3)
+        )
 
-    # module for the forward pass of the model
-    def call(self, inputs: tf.Tensor)-> tf.Tensor:  
-        '''performs a forward pass through the model and returns the output tensor
-        Args:
-            inputs: the input tensor to be passed through the model
-        Returns:
-            the output tensor of the model after performing a forward pass
-        '''
-        x = self.conv1_1(inputs)
-        x = self.conv1_2(x)
-        x = self.pool1(x)
-        x = self.conv2_1(x)
-        x = self.conv2_2(x)
-        x = self.pool2(x)
-        x = self.conv3_1(x)
-        x = self.conv3_2(x)
-        x = self.conv3_3(x)
-        x = self.conv3_4(x)
-        x = self.pool3(x)
-        x = self.conv4_1(x)
-        x = self.conv4_2(x)
-        x = self.conv4_3(x)
-        x = self.conv4_4(x)
-        x = self.pool4(x)
-        x = self.conv5_1(x)
-        x = self.conv5_2(x)
-        x = self.conv5_3(x)
-        x = self.conv5_4(x)
-        x = self.pool5(x)
-        x = self.flatten(x)
-        x = self.fc6(x)
-        x = self.dropout6(x)
-        x = self.fc7(x)
-        x = self.dropout7(x)
-        x = self.fc8(x)
+        self.pool = keras.layers.GlobalAveragePooling2D()
+
+        self.outputLayer = keras.layers.Dense(
+            numClasses,
+            activation="linear"
+        )
+
+    def call(self, inputs):
+
+        x = self.backbone(inputs)
+
+        x = self.pool(x)
+
+        x = self.outputLayer(x)
+
         return x
+
     
 # defines the convolutional neural network InceptionV3 model
 class InceptionV3(BaseModel):
@@ -528,9 +482,6 @@ class ResNet50(BaseModel):
 
         return x
     
-############################################################################################################
-########################### THESE MODELS DOWN HERE ARE SLOP FROM COPILOT ##################################
-############################################################################################################
 class ConvBlock(keras.layers.Layer):
 
     def __init__(self, filters):

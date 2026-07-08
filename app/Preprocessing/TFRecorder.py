@@ -1,6 +1,8 @@
 # this class is used to record and read images in and from tfrecord format
 
 # import required libraries
+from email.mime import image
+
 import tensorflow as tf
 import os
 
@@ -102,6 +104,8 @@ class TFRecorder:
         def parseFunction(example):
             rec = tf.io.parse_single_example(example, featureDescription)
 
+            tf.print("stored shape =", rec["shape"])
+
             image = tf.reshape(tf.sparse.to_dense(rec['image']), rec['shape'])
             label = rec['label']
             materialType = rec['material_type']
@@ -142,8 +146,8 @@ class TFRecorder:
         # defines the parsing function for the TFRecord
         def parseFunction(example):
             rec = tf.io.parse_single_example(example, featureDescription)
-
             image = tf.reshape(tf.sparse.to_dense(rec['image']), rec['shape'])
+    
             label = rec['label']
             materialType = rec['material_type']
 

@@ -44,7 +44,47 @@ class BaseModel(keras.Model):
         # resturns history of the training process
         return history
 
+class FireModule(keras.layers.Layer):
 
+    def __init__(
+        self,
+        squeezeFilters: int,
+        expandFilters: int
+    ):
+        super().__init__()
+
+        self.squeeze = keras.layers.Conv2D(
+            squeezeFilters,
+            kernel_size=1,
+            activation="relu",
+            padding="same"
+        )
+
+        self.expand1x1 = keras.layers.Conv2D(
+            expandFilters,
+            kernel_size=1,
+            activation="relu",
+            padding="same"
+        )
+
+        self.expand3x3 = keras.layers.Conv2D(
+            expandFilters,
+            kernel_size=3,
+            activation="relu",
+            padding="same"
+        )
+
+        self.concat = keras.layers.Concatenate()
+
+    def call(self, inputs):
+
+        x = self.squeeze(inputs)
+
+        e1 = self.expand1x1(x)
+        e3 = self.expand3x3(x)
+
+        return self.concat([e1, e3])
+    
 # defines the convolutional neural network AlexNet model
 class AlexNet(BaseModel):
     
@@ -199,7 +239,7 @@ class InceptionV3(BaseModel):
         self.numClasses = numClasses
 
         # defines the layers of the model
-        self.inceptionV3 = keras.applications.InceptionV3(include_top=False, weights='imagenet', input_shape=(299, 299, 3))
+        self.inceptionV3 = keras.applications.InceptionV3(include_top=False, weights='imagenet', input_shape=(512, 512, 3))
         self.flatten = keras.layers.Flatten()
         self.fc = keras.layers.Dense(units=self.numClasses, activation='softmax')
 
@@ -228,7 +268,7 @@ class DenseNet121(BaseModel):
         self.numClasses = numClasses
 
         # defines the layers of the model
-        self.denseNet121 = keras.applications.DenseNet121(include_top=False, weights='imagenet', input_shape=(224, 224, 3))
+        self.denseNet121 = keras.applications.DenseNet121(include_top=False, weights='imagenet', input_shape=(512, 512, 3))
         self.flatten = keras.layers.Flatten()
         self.fc = keras.layers.Dense(units=self.numClasses, activation='softmax')
 
@@ -257,7 +297,7 @@ class Xception(BaseModel):
         self.numClasses = numClasses
 
         # defines the layers of the model
-        self.xception = keras.applications.Xception(include_top=False, weights='imagenet', input_shape=(299, 299, 3))
+        self.xception = keras.applications.Xception(include_top=False, weights='imagenet', input_shape=(512, 512, 3))
         self.flatten = keras.layers.Flatten()
         self.fc = keras.layers.Dense(units=self.numClasses, activation='softmax')
 
@@ -286,7 +326,7 @@ class NASNet(BaseModel):
         self.numClasses = numClasses
 
         # defines the layers of the model
-        self.nasNet = keras.applications.NASNetMobile(include_top=False, weights='imagenet', input_shape=(224, 224, 3))
+        self.nasNet = keras.applications.NASNetMobile(include_top=False, weights='imagenet', input_shape=(512, 512, 3))
         self.flatten = keras.layers.Flatten()
         self.fc = keras.layers.Dense(units=self.numClasses, activation='softmax')
 
@@ -315,7 +355,7 @@ class MobileNetV2(BaseModel):
         self.numClasses = numClasses
 
         # defines the layers of the model
-        self.mobileNetV2 = keras.applications.MobileNetV2(include_top=False, weights='imagenet', input_shape=(224, 224, 3))
+        self.mobileNetV2 = keras.applications.MobileNetV2(include_top=False, weights='imagenet', input_shape=(512, 512, 3))
         self.flatten = keras.layers.Flatten()
         self.fc = keras.layers.Dense(units=self.numClasses, activation='softmax')
 
@@ -344,7 +384,7 @@ class EfficientNetB0(BaseModel):
         self.numClasses = numClasses
 
         # defines the layers of the model
-        self.efficientNetB0 = keras.applications.EfficientNetB0(include_top=False, weights='imagenet', input_shape=(224, 224, 3))
+        self.efficientNetB0 = keras.applications.EfficientNetB0(include_top=False, weights='imagenet', input_shape=(512, 512, 3))
         self.flatten = keras.layers.Flatten()
         self.fc = keras.layers.Dense(units=self.numClasses, activation='softmax')
 
@@ -361,40 +401,99 @@ class EfficientNetB0(BaseModel):
         x = self.fc(x)
         return x
 
+# defines the convolutional neural network squeeznet model
+class SqueezeNet(BaseModel):
+
+    def __init__(self, numClasses: int):
+
+        super(SqueezeNet, self).__init__()
+
+        self.numClasses = numClasses
+
+        # Conv1
+        self.conv1 = keras.layers.Conv2D(
+            96,
+            kernel_size=7,
+            strides=2,
+            activation="relu",
+            padding="same"
+        )
+
+        self.pool1 = keras.layers.MaxPooling2D(
+            pool_size=3,
+            strides=2,
+            padding="same"
+        )
+
+        # Fire modules
+        self.fire2 = FireModule(16, 64)
+        self.fire3 = FireModule(16, 64)
+        self.fire4 = FireModule(32, 128)
+
+        self.pool4 = keras.layers.MaxPooling2D(
+            pool_size=3,
+            strides=2,
+            padding="same"
+        )
+
+        self.fire5 = FireModule(32, 128)
+        self.fire6 = FireModule(48, 192)
+        self.fire7 = FireModule(48, 192)
+        self.fire8 = FireModule(64, 256)
+
+        self.pool8 = keras.layers.MaxPooling2D(
+            pool_size=3,
+            strides=2,
+            padding="same"
+        )
+
+        self.fire9 = FireModule(64, 256)
+
+        self.dropout = keras.layers.Dropout(
+            rate=0.5
+        )
+
+
+        self.gap = keras.layers.GlobalAveragePooling2D()
+
+        self.outputLayer = keras.layers.Dense(
+            numClasses,
+            activation="linear"
+        )
+
+
+    def call(self, inputs):
+
+        x = self.conv1(inputs)
+        x = self.pool1(x)
+
+        x = self.fire2(x)
+        x = self.fire3(x)
+        x = self.fire4(x)
+
+        x = self.pool4(x)
+
+        x = self.fire5(x)
+        x = self.fire6(x)
+        x = self.fire7(x)
+        x = self.fire8(x)
+
+        x = self.pool8(x)
+
+        x = self.fire9(x)
+
+        x = self.dropout(x)
+
+        x = self.gap(x)
+
+        x = self.outputLayer(x)
+
+        return x
 
 ############################################################################################################
 ########################### THESE MODELS DOWN HERE ARE SLOP FROM COPILOT ##################################
 ############################################################################################################
 
-# defines the convolutional neural network squeeznet model
-class SqueezeNet(BaseModel):
-    # space for the properties of the class
-
-    # module for the initialization of the class
-    def __init__(self, numClasses: int):
-        super(SqueezeNet, self).__init__()
-
-        # initializes the properties of the class
-        self.numClasses = numClasses
-
-        # defines the layers of the model
-        self.squeezeNet = keras.applications.SqueezeNet(include_top=False, weights='imagenet', input_shape=(227, 227, 3))
-        self.flatten = keras.layers.Flatten()
-        self.fc = keras.layers.Dense(units=self.numClasses, activation='softmax')
-
-    # module for the forward pass of the model
-    def call(self, inputs: tf.Tensor)-> tf.Tensor:
-        '''performs a forward pass through the model and returns the output tensor
-        Args:
-            inputs: the input tensor to be passed through the model
-        Returns:
-            the output tensor of the model after performing a forward pass
-        '''
-        x = self.squeezeNet(inputs)
-        x = self.flatten(x)
-        x = self.fc(x)
-        return x
-    
 # defines the convolutional neural network ResNet50 model
 class ResNet50(BaseModel):
     # space for the properties of the class
@@ -407,7 +506,7 @@ class ResNet50(BaseModel):
         self.numClasses = numClasses
 
         # defines the layers of the model
-        self.resNet50 = keras.applications.ResNet50(include_top=False, weights='imagenet', input_shape=(224, 224, 3))
+        self.resNet50 = keras.applications.ResNet50(include_top=False, weights='imagenet', input_shape=(512, 512, 3))
         self.flatten = keras.layers.Flatten()
         self.fc = keras.layers.Dense(units=self.numClasses, activation='softmax')
 
@@ -436,7 +535,7 @@ class YoloV3(BaseModel):
         self.numClasses = numClasses
 
         # defines the layers of the model
-        self.yoloV3 = keras.applications.YOLOV3(include_top=False, weights='imagenet', input_shape=(416, 416, 3))
+        self.yoloV3 = keras.applications.YOLOV3(include_top=False, weights='imagenet', input_shape=(512, 512, 3))
         self.flatten = keras.layers.Flatten()
         self.fc = keras.layers.Dense(units=self.numClasses, activation='softmax')
 
@@ -525,6 +624,7 @@ class ModelFactory:
             "nasnet": NASNet,
             "mobilenetv2": MobileNetV2,
             "efficientnetb0": EfficientNetB0,
+            "squeezenet": SqueezeNet,
         }
 
     @staticmethod

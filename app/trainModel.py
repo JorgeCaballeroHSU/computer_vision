@@ -342,7 +342,7 @@ def trainModel(clientAnswer: dict, dbFile: str) -> dict | None:
         numClasses = getNumClasses(materialType=materialInfo[0]["MaterialType"])
         
         modelToBeTrained = ModelFactory.createModel(modelName=clientAnswer["ModelName"], numClasses=numClasses)
-
+        
         # --------------------------------------------------
         # Sample dataset
         # --------------------------------------------------
@@ -366,6 +366,16 @@ def trainModel(clientAnswer: dict, dbFile: str) -> dict | None:
             batchSize=clientAnswer["BatchSize"],
             shuffle=False
         )
+        
+        # --------------------------------------------------
+        # Warm-up model
+        # --------------------------------------------------
+
+        for x, y in trainDataset.take(1):
+            modelToBeTrained(x)
+            print("Model initialized")
+            break
+
 
         # --------------------------------------------------
         # Model checkpoint
@@ -376,7 +386,6 @@ def trainModel(clientAnswer: dict, dbFile: str) -> dict | None:
             f"_version_{newModelVersion}.weights.h5"
         )
 
-
         checkPoint = keras.callbacks.ModelCheckpoint(
             filepath=filePath,
             monitor="val_loss",
@@ -386,6 +395,7 @@ def trainModel(clientAnswer: dict, dbFile: str) -> dict | None:
         # --------------------------------------------------
         # Train model
         # --------------------------------------------------
+        
         history = modelToBeTrained.fitModel(
             trainDataset=trainDataset,
             valDataset=validationDataset,

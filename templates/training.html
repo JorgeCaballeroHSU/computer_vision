@@ -357,56 +357,103 @@
         }
     ];
 
-    function loadTrainedModels() {
-        const table = document.querySelector("#trainedModelsTable tbody");
-        table.innerHTML = "";
+    async function loadTrainedModels() {
 
-        trainedModels.forEach(m => {
-            const row = document.createElement("tr");
+        try {
 
-            row.innerHTML = `
-                <td>${m.model}</td>
-                <td>${m.version}</td>
-                <td>${m.status}</td>
-                <td>${m.mse}</td>
-                <td>${m.r2}</td>
-                <td>${m.loss}</td>
-                <td>${m.date}</td>
-            `;
+            const response =
+                await fetch("/training/trained-models");
 
-            table.appendChild(row);
-        });
+            const trainedModels =
+                await response.json();
+
+            const table =
+                document.querySelector(
+                    "#trainedModelsTable tbody"
+                );
+
+            table.innerHTML = "";
+
+            trainedModels.forEach(model => {
+
+                const row =
+                    document.createElement("tr");
+
+                row.innerHTML = `
+                    <td>${model.ModelName}</td>
+                    <td>v${model.ModelVersion}</td>
+                    <td>${model.TrainingStatus}</td>
+                    <td>${model.MSE ?? "-"}</td>
+                    <td>${model.r2 ?? "-"}</td>
+                    <td>${model.loss ?? "-"}</td>
+                    <td>${model.CreatedAt}</td>
+                `;
+
+                table.appendChild(row);
+            });
+
+        } catch(error) {
+
+            console.error(
+                "Error loading trained models:",
+                error
+            );
+        }
     }
-
+    /* LOAD DATASETS */
     async function loadDatasets() {
+
         try {
 
             const response =
                 await fetch("/training/datasets");
 
+            if (!response.ok) {
+                throw new Error(
+                    `HTTP ${response.status}`
+                );
+            }
+
             const datasets =
                 await response.json();
 
-            console.log("Datasets:", datasets);
+            console.log(
+                "Datasets loaded:",
+                datasets
+            );
 
             const datasetSelect =
                 document.getElementById("datasetName");
 
             datasetSelect.innerHTML = "";
 
-            
+            if (datasets.length === 0) {
+
+                const option =
+                    document.createElement("option");
+
+                option.value = "";
+                option.textContent =
+                    "No datasets available";
+
+                datasetSelect.appendChild(option);
+
+                return;
+            }
+
             datasets.forEach(dataset => {
 
                 const option =
                     document.createElement("option");
 
-                option.value = dataset.DatasetID;
+                option.value =
+                    dataset.DatasetID;
 
-                option.textContent = `[${dataset.DatasetID}] ${dataset.ProjectName} (${dataset.MaterialType})`;
+                option.textContent =
+                    `[${dataset.DatasetID}] ${dataset.ProjectName} (${dataset.MaterialType})`;
 
                 datasetSelect.appendChild(option);
             });
-
 
         } catch(error) {
 
@@ -414,6 +461,15 @@
                 "Error loading datasets:",
                 error
             );
+
+            const datasetSelect =
+                document.getElementById("datasetName");
+
+            datasetSelect.innerHTML = `
+                <option value="">
+                    Failed to load datasets
+                </option>
+            `;
         }
     }
     /* CALLS THE MODELS TRAINED*/
@@ -458,8 +514,10 @@
             })
         })
         .then(res => res.json())
+        
         .then(data => {
             alert("Training started");
+            loadTrainedModels();
         });
 
         alert("Training started!");

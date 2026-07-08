@@ -472,31 +472,34 @@ def getTrainingDatasets():
 
     return results
     
-@app.get("/train/models")
+@app.get("/training/trained-models")
 def getTrainedModels():
 
     db = Database(databaseLocation)
     db.openConnection()
 
-    results = db.fetchInfo(
-        """
-        SELECT
-            Model.ModelName,
-            ModelVersion.ModelVersion,
-            Model.TrainingStatus,
-            ModelMetric.MSE,
-            ModelMetric.R2,
-            ModelMetric.Loss,
-            Model.CreatedAt
-        FROM Model
-        LEFT JOIN ModelVersion
-            ON Model.ModelVersionID = ModelVersion.ModelVersionID
-        LEFT JOIN ModelMetric
-            ON ModelVersion.ModelMetricID = ModelMetric.ModelMetricID
-        ORDER BY Model.CreatedAt DESC
-        """
-    )
+    try:
 
-    db.closeConnection()
+        return db.fetchInfo("""
+            SELECT
+                M.ModelName,
+                MV.ModelVersion,
+                M.TrainingStatus,
+                MM.MSE,
+                MM.r2,
+                MM.loss,
+                MV.CreatedAt
 
-    return results
+            FROM ModelVersion MV
+
+            INNER JOIN Model M
+                ON M.ModelID = MV.ModelID
+
+            INNER JOIN ModelMetric MM
+                ON MM.ModelMetricID = MV.ModelMetricID
+
+            ORDER BY MV.CreatedAt DESC
+        """)
+
+    finally:
+        db.closeConnection()

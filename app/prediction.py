@@ -40,17 +40,21 @@ def preprocessImage(
 
     return tiles
 
+
 def prediction(
-    imagePath:str,
-    modelName:str,
-    modelVersion:int,
-    modelsDirectory:str
+    imagePath: str,
+    modelName: str,
+    modelWeightsPath: str,
+    numClasses: int
 ):
+    """
+    Predict PSD fractions from an image.
+    """
 
     model = loadModel(
         modelName=modelName,
-        modelVersion=modelVersion,
-        modelsDirectory=modelsDirectory
+        modelWeightsPath=modelWeightsPath,
+        numClasses=numClasses
     )
 
     tiles = preprocessImage(
@@ -62,30 +66,32 @@ def prediction(
         verbose=0
     )
 
+    # Average all tile predictions
     prediction = np.mean(
         tilePredictions,
         axis=0
     )
 
+    # Prevent negative values
     prediction = np.maximum(
         prediction,
         0
     )
 
-    if prediction.sum() > 0:
+    # Normalize to 100 %
+    total = prediction.sum()
+
+    if total > 0:
 
         prediction = (
-            prediction /
-            prediction.sum()
+            prediction / total
         ) * 100
 
     return {
-
         "0.063": float(prediction[0]),
         "0.125": float(prediction[1]),
         "0.250": float(prediction[2]),
         "0.400": float(prediction[3]),
         "0.500": float(prediction[4]),
         "1.000": float(prediction[5])
-
     }

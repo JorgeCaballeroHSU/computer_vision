@@ -33,8 +33,8 @@ class BaseModel(keras.Model):
             history = self.fit(
                 trainDataset,
                 validation_data=valDataset,
-                epochs=epochs#,
-                #callbacks=[checkpoint]
+                epochs=epochs,
+                callbacks=[checkpoint]
             )
         except Exception as e:
             print(type(e))
@@ -652,17 +652,40 @@ class ModelFactory:
         return modelClass(numClasses)
 
 #  
-def loadModel(modelName: str, modelVersion: int, modelsDirectory: str):
+
+def loadModel(
+    modelName: str,
+    modelWeightsPath: str,
+    numClasses: int
+):
     """
-    Loads a trained model from disk.
+    Rebuild the model architecture and load weights.
     """
 
-    modelPath = os.path.join(modelsDirectory, modelName,f"v{modelVersion}.keras" )
-
-    if not os.path.exists(modelPath):
+    if not os.path.exists(modelWeightsPath):
 
         raise FileNotFoundError(
-            f"Model not found: {modelPath}"
+            f"Model weights not found: {modelWeightsPath}"
         )
 
-    return tf.keras.models.load_model(modelPath, compile=False)
+    # Create architecture
+    model = ModelFactory.createModel(
+        modelName=modelName,
+        numClasses=numClasses
+    )
+
+    # Build model before loading weights
+    dummyInput = tf.zeros(
+        (1, 512, 512, 3),
+        dtype=tf.float32
+    )
+
+    model(dummyInput)
+
+    # Load weights
+    model.load_weights(
+        modelWeightsPath
+    )
+
+    return model
+

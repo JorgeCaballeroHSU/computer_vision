@@ -65,8 +65,9 @@
             background: #f2f2f2;
         }
 
-        .preview {
+        .preview {            
             margin-top: 15px;
+            margin-bottom: 20px;
             text-align: center;
         }
 
@@ -152,7 +153,7 @@
         label {
         display: block;
         margin-top: 15px;
-    }
+        }
 
         input,
         select {
@@ -163,6 +164,12 @@
             border: 1px solid #ccc;
             border-radius: 5px;
         }
+
+        #predictButton {
+            display: block;
+            margin: 20px auto 0 auto;
+        }
+
     </style>
 
 
@@ -625,6 +632,15 @@
                         cumulative
                     );
 
+                    const statistics =
+                        calculateStatistics(
+                            cumulative
+                        );
+
+                    fillStatistics(
+                        statistics
+                    );
+                    
                     fillMetadata(
                         model,
                         version,
@@ -702,6 +718,100 @@
 
                 return cumulative;
 
+            }
+
+            function interpolateDx(
+                cumulative,
+                targetPassing
+            ){
+
+                const sizes =
+                    Object.keys(cumulative)
+                    .map(Number);
+
+                const passings =
+                    Object.values(cumulative);
+
+                for(let i=1; i<passings.length; i++){
+
+                    if(
+                        passings[i] >= targetPassing
+                    ){
+
+                        const x1 =
+                            sizes[i-1];
+
+                        const x2 =
+                            sizes[i];
+
+                        const y1 =
+                            passings[i-1];
+
+                        const y2 =
+                            passings[i];
+
+                        return x1 +
+                            (
+                                (targetPassing-y1)
+                                *
+                                (x2-x1)
+                            ) /
+                            (y2-y1);
+                    }
+                }
+
+                return null;
+            }
+
+            function calculateStatistics(
+                cumulative
+            ){
+
+                const D10 =
+                    interpolateDx(
+                        cumulative,
+                        10
+                    );
+
+                const D30 =
+                    interpolateDx(
+                        cumulative,
+                        30
+                    );
+
+                const D50 =
+                    interpolateDx(
+                        cumulative,
+                        50
+                    );
+
+                const D60 =
+                    interpolateDx(
+                        cumulative,
+                        60
+                    );
+
+                const Cu =
+                    D60 / D10;
+
+                const Cc =
+                    (
+                        D30 * D30
+                    ) /
+                    (
+                        D10 * D60
+                    );
+
+                return {
+
+                    D10,
+                    D30,
+                    D50,
+                    D60,
+                    Cu,
+                    Cc
+
+                };
             }
 
             /* =========================
@@ -864,6 +974,54 @@
                 .textContent =
                     imageName;
 
+                document
+                .getElementById("metaImage")
+                .textContent =
+                    imageName;
+                
+
+            }
+
+            /*==========================
+            FILL THE CARDS
+            ===========================*/
+            function fillStatistics(
+                statistics
+            ){
+
+                document
+                .getElementById("D10")
+                .textContent =
+                    statistics.D10.toFixed(3)
+                    + " mm";
+
+                document
+                .getElementById("D30")
+                .textContent =
+                    statistics.D30.toFixed(3)
+                    + " mm";
+
+                document
+                .getElementById("D50")
+                .textContent =
+                    statistics.D50.toFixed(3)
+                    + " mm";
+
+                document
+                .getElementById("D60")
+                .textContent =
+                    statistics.D60.toFixed(3)
+                    + " mm";
+
+                document
+                .getElementById("Cu")
+                .textContent =
+                    statistics.Cu.toFixed(2);
+
+                document
+                .getElementById("Cc")
+                .textContent =
+                    statistics.Cc.toFixed(2);
             }
 
             /* =========================

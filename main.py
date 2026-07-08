@@ -25,6 +25,7 @@ from app.Database.Tables.Tables import *
 from app.Preprocessing.TFRecorder import TFRecorder
 from app.Files.Path import Path
 from app.Tools.Format import addDataType
+from app.trainModel import getNumClasses
 
 
 # defines the variable app that will be used to call functions. Backend application object
@@ -574,14 +575,12 @@ def getPredictionVersions(modelName:str):
 async def runPrediction(
 
     image: UploadFile = File(...),
-
     model: str = Form(...),
-
     version: int = Form(...)
 
 ):
-    
-# ----------------------------------
+
+    # ----------------------------------
     # SAVE TEMP IMAGE
     # ----------------------------------
 
@@ -607,12 +606,7 @@ async def runPrediction(
         )
 
     # ----------------------------------
-    # RUN PREDICTION
-    # ----------------------------------
-
-
-    # ----------------------------------
-    # GET MODEL DIRECTORY FROM DATABASE
+    # GET MODEL INFO
     # ----------------------------------
 
     db = Database(databaseLocation)
@@ -624,7 +618,8 @@ async def runPrediction(
         modelInfo = db.fetchInfo(
             """
             SELECT
-                MW.ModelWeightsPath
+                MW.ModelWeightsPath,
+                D.MaterialType
 
             FROM Model M
 
@@ -634,10 +629,18 @@ async def runPrediction(
             INNER JOIN ModelWeights MW
                 ON MW.ModelWeightsID = MV.ModelWeightsID
 
+            INNER JOIN DatasetSplit DS
+                ON DS.ModelVersionID = MV.ModelVersionID
+
+            INNER JOIN Dataset D
+                ON D.DatasetID = DS.DatasetID
+
             WHERE
                 M.ModelName = ?
             AND
                 MV.ModelVersion = ?
+
+            LIMIT 1
             """,
             (
                 model,
@@ -661,10 +664,15 @@ async def runPrediction(
 
     modelPath = modelInfo[0]["ModelWeightsPath"]
 
+    materialType = modelInfo[0]["MaterialType"]
+
+    numClasses = getNumClasses( materialType=materialType )
+
     # ----------------------------------
     # RUN PREDICTION
     # ----------------------------------
 
-    results = prediction(imagePath=imagePath, modelName=model, modelVersion=version, modelsDirectory=modelPath )
+    results = prediction(imagePath=imagePath, modelName=model, modelWeightsPath=modelPath, numClasses=numClasses )
 
     return {"success": True, "fractions": results}
+

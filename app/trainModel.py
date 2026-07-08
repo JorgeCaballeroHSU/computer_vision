@@ -401,7 +401,9 @@ def trainModel(clientAnswer: dict, dbFile: str) -> dict | None:
         checkPoint = keras.callbacks.ModelCheckpoint(
             filepath=filePath,
             monitor="val_loss",
-            save_best_only=True
+            save_best_only=True,            
+            save_weights_only=True,
+            verbose=1
         )
 
         # --------------------------------------------------

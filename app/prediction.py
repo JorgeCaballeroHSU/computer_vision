@@ -7,56 +7,85 @@ import tensorflow as tf
 
 from PIL import Image
 
-from app.Database.Database import Database
-from app.
 
+from app.Preprocessing.Tailing import Tailing
+from app.CNN.Models import loadModel
+
+def preprocessImage(
+    imagePath:str
+):
+
+    image = tf.io.read_file(
+        imagePath
+    )
+
+    image = tf.image.decode_jpeg(
+        image,
+        channels=3
+    )
+
+    image = tf.cast(
+        image,
+        tf.float32
+    ) / 255.0
+
+    tailing = Tailing(
+        size=512,
+        stride=206
+    )
+
+    tiles = tailing.tailing(
+        image=image
+    )
+
+    return tiles
 
 def prediction(
-    imagePath: str,
-    modelName: str,
-    modelVersion: int,
-    dbFile: str
+    imagePath:str,
+    modelName:str,
+    modelVersion:int,
+    modelsDirectory:str
 ):
-    """
-    Predict PSD fractions from image.
-    """
 
     model = loadModel(
         modelName=modelName,
         modelVersion=modelVersion,
-        dbFile=dbFile
+        modelsDirectory=modelsDirectory
     )
 
-    image = preprocessImage(
+    tiles = preprocessImage(
         imagePath=imagePath
     )
 
-    result = model.predict(
-        image,
+    tilePredictions = model.predict(
+        tiles,
         verbose=0
     )
 
-    result = result.squeeze()
+    prediction = np.mean(
+        tilePredictions,
+        axis=0
+    )
 
-    result = np.maximum(
-        result,
+    prediction = np.maximum(
+        prediction,
         0
     )
 
-    result = (
-        result /
-        result.sum()
-    ) * 100
+    if prediction.sum() > 0:
 
-    fractions = {
+        prediction = (
+            prediction /
+            prediction.sum()
+        ) * 100
 
-        "0.063": float(result[0]),
-        "0.125": float(result[1]),
-        "0.250": float(result[2]),
-        "0.400": float(result[3]),
-        "0.500": float(result[4]),
-        "1.000": float(result[5])
+    return {
+
+        "0.063": float(prediction[0]),
+        "0.125": float(prediction[1]),
+        "0.250": float(prediction[2]),
+        "0.400": float(prediction[3]),
+        "0.500": float(prediction[4]),
+        "1.000": float(prediction[5])
 
     }
-
-    return fractions

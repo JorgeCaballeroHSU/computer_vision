@@ -3,6 +3,7 @@
 # imports required libraries
 import tensorflow as tf
 import keras
+import os
 
 
 # defines the base model class that will be inherited by all the other models. It contains the common properties and methods for all the models, such as the training method.
@@ -649,3 +650,19 @@ class ModelFactory:
 
         # creates an instance of the model class with the specified number of classes and returns it
         return modelClass(numClasses)
+
+#  
+def loadModel(modelName: str, modelVersion: int, modelsDirectory: str):
+    """
+    Loads a trained model from disk.
+    """
+
+    modelPath = os.path.join(modelsDirectory, modelName,f"v{modelVersion}.keras" )
+
+    if not os.path.exists(modelPath):
+
+        raise FileNotFoundError(
+            f"Model not found: {modelPath}"
+        )
+
+    return tf.keras.models.load_model(modelPath, compile=False)

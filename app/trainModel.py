@@ -381,7 +381,7 @@ def trainModel(clientAnswer: dict, dbFile: str) -> dict | None:
         # --------------------------------------------------
         # Creates a directory to store the model weights if it doesn't exist
         modelDirectory = os.path.join(
-            "03. Models"
+            "/mnt/d/03. Models"
         )
 
         # Creates the directory if it doesn't exist

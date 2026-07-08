@@ -610,16 +610,61 @@ async def runPrediction(
     # RUN PREDICTION
     # ----------------------------------
 
-    results = prediction(
 
-        imagePath=imagePath,
-        modelName=model,
-        modelVersion=version,
-        dbFile=databaseLocation
+    # ----------------------------------
+    # GET MODEL DIRECTORY FROM DATABASE
+    # ----------------------------------
 
-    )
+    db = Database(databaseLocation)
 
-    return {
-        "success": True,
-        "fractions": results
-    }
+    db.openConnection()
+
+    try:
+
+        modelInfo = db.fetchInfo(
+            """
+            SELECT
+                MW.ModelWeightsPath
+
+            FROM Model M
+
+            INNER JOIN ModelVersion MV
+                ON MV.ModelID = M.ModelID
+
+            INNER JOIN ModelWeights MW
+                ON MW.ModelWeightsID = MV.ModelWeightsID
+
+            WHERE
+                M.ModelName = ?
+            AND
+                MV.ModelVersion = ?
+            """,
+            (
+                model,
+                version
+            )
+        )
+
+    finally:
+
+        db.closeConnection()
+
+    if not modelInfo:
+
+        raise HTTPException(
+            status_code=404,
+            detail=(
+                f"Model '{model}' "
+                f"version {version} not found."
+            )
+        )
+
+    modelPath = modelInfo[0]["ModelWeightsPath"]
+
+    # ----------------------------------
+    # RUN PREDICTION
+    # ----------------------------------
+
+    results = prediction(imagePath=imagePath, modelName=model, modelVersion=version, modelsDirectory=modelPath )
+
+    return {"success": True, "fractions": results}

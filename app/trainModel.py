@@ -379,12 +379,25 @@ def trainModel(clientAnswer: dict, dbFile: str) -> dict | None:
         # --------------------------------------------------
         # Model checkpoint
         # --------------------------------------------------
+        # Creates a directory to store the model weights if it doesn't exist
+        modelDirectory = os.path.join(
+            "03. Models"
+        )
 
-        filePath = (
+        # Creates the directory if it doesn't exist
+        os.makedirs(
+            modelDirectory,
+            exist_ok=True
+        )
+        
+        # Creates the file path for the model weights
+        filePath = os.path.join(
+            modelDirectory,
             f"{clientAnswer['ModelName']}"
             f"_version_{newModelVersion}.weights.h5"
         )
-
+        
+        # Creates a ModelCheckpoint callback to save the best model weights based on validation loss
         checkPoint = keras.callbacks.ModelCheckpoint(
             filepath=filePath,
             monitor="val_loss",

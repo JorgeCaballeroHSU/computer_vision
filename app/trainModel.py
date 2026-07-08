@@ -253,7 +253,6 @@ def trainModel(clientAnswer: dict, dbFile: str) -> dict | None:
                 )
             )
         
-
         # --------------------------------------------------
         # compare the hyperparameters of the last version of the model with the hyperparameters provided by the user
         #---------------------------------------------------        
@@ -403,20 +402,8 @@ def trainModel(clientAnswer: dict, dbFile: str) -> dict | None:
             checkpoint=checkPoint )
         
         metricID, _ = db.insertItemsTable(
-            query="""
-                INSERT INTO ModelMetric
-                (
-                    MSE,
-                    r2,
-                    loss
-                )
-                VALUES (?, ?, ?)
-            """,
-            values=(
-                history.history["mse"][-1],
-                None,
-                history.history["loss"][-1]
-            )
+            query=""" INSERT INTO ModelMetric(MSE, r2, loss) VALUES (?, ?, ?)""",
+            values=(history.history["mse"][-1],None,history.history["loss"][-1])
         )
 
         # --------------------------------------------------
@@ -434,20 +421,43 @@ def trainModel(clientAnswer: dict, dbFile: str) -> dict | None:
         )
 
         # --------------------------------------------------
-        # Store Hyperparameters
+        # Store Hyperparameters -Reuse existing Hyperparameters if possible
         # --------------------------------------------------
-        hyperparameterID, _ = db.insertItemsTable(
-            query="""
-                INSERT INTO Hyperparameter
-                (
-                    Hyperparameters
-                )
-                VALUES (?)
+        
+        # check if the hyperparameters already exist in the database
+        existingHyperparameter = db.fetchInfo(
+            """
+            SELECT HyperparameterID
+            FROM Hyperparameter
+            WHERE Hyperparameters = ?
             """,
-            values=(
+            (
                 str(currentConfig),
             )
         )
+
+        # if the hyperparameters already exist, reuse the existing HyperparameterID, otherwise insert a new record and get the new HyperparameterID
+        if existingHyperparameter:
+
+            hyperparameterID = (
+                existingHyperparameter[0]
+                ["HyperparameterID"]
+            )
+
+        else:
+
+            hyperparameterID, _ = db.insertItemsTable(
+                query="""
+                    INSERT INTO Hyperparameter
+                    (
+                        Hyperparameters
+                    )
+                    VALUES (?)
+                """,
+                values=(
+                    str(currentConfig),
+                )
+            )
 
         # --------------------------------------------------
         # Store Metrics

@@ -169,60 +169,82 @@
         <h2>Available Models</h2>
 
         <div class="model-container">
+
             <div class="model-card">
                 <h3>AlexNet</h3>
-                <p>Simple convolutional model</p>
-                <p><strong>Metrics:</strong> MSE, R²</p>
+                <p>Classic CNN architecture</p>
+                <p><strong>Task:</strong> PSD Regression</p>
                 <button onclick="selectModel('AlexNet')">Select</button>
             </div>
 
             <div class="model-card">
                 <h3>VGG19</h3>
-                <p>Simple convolutional model</p>
-                <p><strong>Metrics:</strong> MSE, R²</p>
+                <p>Deep convolutional network</p>
+                <p><strong>Task:</strong> PSD Regression</p>
                 <button onclick="selectModel('VGG19')">Select</button>
             </div>
 
             <div class="model-card">
-                <h3>InceptionV3</h3>
-                <p>Simple convolutional model</p>
-                <p><strong>Metrics:</strong> MSE, R²</p>
-                <button onclick="selectModel('InceptionV3')">Select</button>
+                <h3>ResNet50</h3>
+                <p>Residual neural network</p>
+                <p><strong>Task:</strong> PSD Regression</p>
+                <button onclick="selectModel('ResNet50')">Select</button>
             </div>
 
             <div class="model-card">
                 <h3>DenseNet121</h3>
-                <p>Simple convolutional model</p>
-                <p><strong>Metrics:</strong> MSE, R²</p>
+                <p>Densely connected CNN</p>
+                <p><strong>Task:</strong> PSD Regression</p>
                 <button onclick="selectModel('DenseNet121')">Select</button>
             </div>
 
             <div class="model-card">
+                <h3>InceptionV3</h3>
+                <p>Multi-scale feature extractor</p>
+                <p><strong>Task:</strong> PSD Regression</p>
+                <button onclick="selectModel('InceptionV3')">Select</button>
+            </div>
+
+            <div class="model-card">
                 <h3>Xception</h3>
-                <p>Simple convolutional model</p>
-                <p><strong>Metrics:</strong> MSE, R²</p>
+                <p>Depthwise separable CNN</p>
+                <p><strong>Task:</strong> PSD Regression</p>
                 <button onclick="selectModel('Xception')">Select</button>
             </div>
 
             <div class="model-card">
                 <h3>NASNet</h3>
-                <p>Simple convolutional model</p>
-                <p><strong>Metrics:</strong> MSE, R²</p>
+                <p>Neural architecture search model</p>
+                <p><strong>Task:</strong> PSD Regression</p>
                 <button onclick="selectModel('NASNet')">Select</button>
             </div>
 
             <div class="model-card">
                 <h3>MobileNetV2</h3>
-                <p>Simple convolutional model</p>
-                <p><strong>Metrics:</strong> MSE, R²</p>
+                <p>Lightweight mobile CNN</p>
+                <p><strong>Task:</strong> PSD Regression</p>
                 <button onclick="selectModel('MobileNetV2')">Select</button>
             </div>
 
             <div class="model-card">
                 <h3>EfficientNetB0</h3>
-                <p>Simple convolutional model</p>
-                <p><strong>Metrics:</strong> MSE, R²</p>
+                <p>Efficient scaled CNN</p>
+                <p><strong>Task:</strong> PSD Regression</p>
                 <button onclick="selectModel('EfficientNetB0')">Select</button>
+            </div>
+
+            <div class="model-card">
+                <h3>SqueezeNet</h3>
+                <p>Compact CNN with Fire modules</p>
+                <p><strong>Task:</strong> PSD Regression</p>
+                <button onclick="selectModel('SqueezeNet')">Select</button>
+            </div>
+
+            <div class="model-card">
+                <h3>UNet</h3>
+                <p>Image segmentation architecture</p>
+                <p><strong>Task:</strong> Particle Mask Generation</p>
+                <button onclick="selectModel('UNet')">Select</button>
             </div>
 
         </div>
@@ -335,28 +357,7 @@
 
 <script>
 
-    /*DUMMY DATA FOR SHOWING PURPOSES*/
-    const trainedModels = [
-        {
-            model: "CNN",
-            version: "v1",
-            status: "Completed",
-            mse: 0.02,
-            r2: 0.91,
-            loss: 0.15,
-            date: "2026-06-19"
-        },
-        {
-            model: "ResNet",
-            version: "v2",
-            status: "Completed",
-            mse: 0.01,
-            r2: 0.95,
-            loss: 0.10,
-            date: "2026-06-18"
-        }
-    ];
-
+    /* LOAD TRAINED MODELS */
     async function loadTrainedModels() {
 
         try {

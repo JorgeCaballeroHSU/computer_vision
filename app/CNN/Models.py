@@ -490,125 +490,176 @@ class SqueezeNet(BaseModel):
 
         return x
 
+# defines the convolutional neural network ResNet50 model
+class ResNet50(BaseModel):
+
+    def __init__(self, numClasses: int):
+
+        super(ResNet50, self).__init__()
+
+        self.numClasses = numClasses
+
+        self.resNet50 = keras.applications.ResNet50(
+            include_top=False,
+            weights="imagenet",
+            input_shape=(512, 512, 3)
+        )
+
+        self.pool = keras.layers.GlobalAveragePooling2D()
+
+        self.dropout = keras.layers.Dropout(
+            0.3
+        )
+
+        self.outputLayer = keras.layers.Dense(
+            numClasses,
+            activation="linear"
+        )
+
+    def call(self, inputs: tf.Tensor) -> tf.Tensor:
+
+        x = self.resNet50(inputs)
+
+        x = self.pool(x)
+
+        x = self.dropout(x)
+
+        x = self.outputLayer(x)
+
+        return x
+    
 ############################################################################################################
 ########################### THESE MODELS DOWN HERE ARE SLOP FROM COPILOT ##################################
 ############################################################################################################
+class ConvBlock(keras.layers.Layer):
 
-# defines the convolutional neural network ResNet50 model
-class ResNet50(BaseModel):
-    # space for the properties of the class
+    def __init__(self, filters):
 
-    # module for the initialization of the class
-    def __init__(self, numClasses: int):
-        super(ResNet50, self).__init__()
+        super().__init__()
 
-        # initializes the properties of the class
-        self.numClasses = numClasses
+        self.conv1 = keras.layers.Conv2D(
+            filters,
+            3,
+            padding="same",
+            activation="relu"
+        )
 
-        # defines the layers of the model
-        self.resNet50 = keras.applications.ResNet50(include_top=False, weights='imagenet', input_shape=(512, 512, 3))
-        self.flatten = keras.layers.Flatten()
-        self.fc = keras.layers.Dense(units=self.numClasses, activation='softmax')
+        self.conv2 = keras.layers.Conv2D(
+            filters,
+            3,
+            padding="same",
+            activation="relu"
+        )
 
-    # module for the forward pass of the model
-    def call(self, inputs: tf.Tensor)-> tf.Tensor:
-        '''performs a forward pass through the model and returns the output tensor
-        Args:
-            inputs: the input tensor to be passed through the model
-        Returns:
-            the output tensor of the model after performing a forward pass
-        '''
-        x = self.resNet50(inputs)
-        x = self.flatten(x)
-        x = self.fc(x)
+    def call(self, x):
+
+        x = self.conv1(x)
+        x = self.conv2(x)
+
         return x
 
-# defines the convolutional neural network YoloV3 model
-class YoloV3(BaseModel):
-    # space for the properties of the class
+class UNet(BaseModel):
 
-    # module for the initialization of the class
-    def __init__(self, numClasses: int):
-        super(YoloV3, self).__init__()
+    def __init__(self, numClasses):
 
-        # initializes the properties of the class
+        super().__init__()
+
         self.numClasses = numClasses
 
-        # defines the layers of the model
-        self.yoloV3 = keras.applications.YOLOV3(include_top=False, weights='imagenet', input_shape=(512, 512, 3))
-        self.flatten = keras.layers.Flatten()
-        self.fc = keras.layers.Dense(units=self.numClasses, activation='softmax')
+        # Encoder
+
+        self.enc1 = ConvBlock(64)
+        self.pool1 = keras.layers.MaxPooling2D()
+
+        self.enc2 = ConvBlock(128)
+        self.pool2 = keras.layers.MaxPooling2D()
+
+        self.enc3 = ConvBlock(256)
+        self.pool3 = keras.layers.MaxPooling2D()
+
+        self.enc4 = ConvBlock(512)
+        self.pool4 = keras.layers.MaxPooling2D()
+
+        self.bridge = ConvBlock(1024)
+
+        # Decoder
+
+        self.up4 = keras.layers.Conv2DTranspose(
+            512,
+            2,
+            strides=2,
+            padding="same"
+        )
+
+        self.dec4 = ConvBlock(512)
+
+        self.up3 = keras.layers.Conv2DTranspose(
+            256,
+            2,
+            strides=2,
+            padding="same"
+        )
+
+        self.dec3 = ConvBlock(256)
+
+        self.up2 = keras.layers.Conv2DTranspose(
+            128,
+            2,
+            strides=2,
+            padding="same"
+        )
+
+        self.dec2 = ConvBlock(128)
+
+        self.up1 = keras.layers.Conv2DTranspose(
+            64,
+            2,
+            strides=2,
+            padding="same"
+        )
+
+        self.dec1 = ConvBlock(64)
+
+        self.outputLayer = keras.layers.Conv2D(
+            numClasses,
+            1,
+            activation="sigmoid"
+        )
 
     # module for the forward pass of the model
-    def call(self, inputs: tf.Tensor)-> tf.Tensor:
-        '''performs a forward pass through the model and returns the output tensor
-        Args:
-            inputs: the input tensor to be passed through the model
-        Returns:
-            the output tensor of the model after performing a forward pass
-        '''
-        x = self.yoloV3(inputs)
-        x = self.flatten(x)
-        x = self.fc(x)
-        return x
+    def call(self, inputs):
 
-# defines the convolutional neural network RetinaNet model
-class RetinaNet(BaseModel):
-    # space for the properties of the class
+        e1 = self.enc1(inputs)
+        p1 = self.pool1(e1)
 
-    # module for the initialization of the class
-    def __init__(self, numClasses: int):
-        super(RetinaNet, self).__init__()
+        e2 = self.enc2(p1)
+        p2 = self.pool2(e2)
 
-        # initializes the properties of the class
-        self.numClasses = numClasses
+        e3 = self.enc3(p2)
+        p3 = self.pool3(e3)
 
-        # defines the layers of the model
-        self.retinaNet = keras.applications.RetinaNet(include_top=False, weights='imagenet', input_shape=(512, 512, 3))
-        self.flatten = keras.layers.Flatten()
-        self.fc = keras.layers.Dense(units=self.numClasses, activation='softmax')
+        e4 = self.enc4(p3)
+        p4 = self.pool4(e4)
 
-    # module for the forward pass of the model
-    def call(self, inputs: tf.Tensor)-> tf.Tensor:
-        '''performs a forward pass through the model and returns the output tensor
-        Args:
-            inputs: the input tensor to be passed through the model
-        Returns:
-            the output tensor of the model after performing a forward pass
-        '''
-        x = self.retinaNet(inputs)
-        x = self.flatten(x)
-        x = self.fc(x)
-        return x
+        b = self.bridge(p4)
 
-# defines the convolutional neural network Unet model
-class Unet(BaseModel):
-    # space for the properties of the class
+        d4 = self.up4(b)
+        d4 = tf.concat([d4, e4], axis=-1)
+        d4 = self.dec4(d4)
 
-    # module for the initialization of the class
-    def __init__(self, numClasses: int):
-        super(Unet, self).__init__()
+        d3 = self.up3(d4)
+        d3 = tf.concat([d3, e3], axis=-1)
+        d3 = self.dec3(d3)
 
-        # initializes the properties of the class
-        self.numClasses = numClasses
+        d2 = self.up2(d3)
+        d2 = tf.concat([d2, e2], axis=-1)
+        d2 = self.dec2(d2)
 
-        # defines the layers of the model
-        self.unet = keras.applications.Unet(include_top=False, weights='imagenet', input_shape=(256, 256, 3))
-        self.flatten = keras.layers.Flatten()
-        self.fc = keras.layers.Dense(units=self.numClasses, activation='softmax')
+        d1 = self.up1(d2)
+        d1 = tf.concat([d1, e1], axis=-1)
+        d1 = self.dec1(d1)
 
-    # module for the forward pass of the model
-    def call(self, inputs: tf.Tensor)-> tf.Tensor:
-        '''performs a forward pass through the model and returns the output tensor
-        Args:
-            inputs: the input tensor to be passed through the model
-        Returns:
-            the output tensor of the model after performing a forward pass
-        '''
-        x = self.unet(inputs)
-        x = self.flatten(x)
-        x = self.fc(x)
-        return x
+        return self.outputLayer(d1)
 
 # creates a model factory class to create instances of the different models
 class ModelFactory:
@@ -625,6 +676,7 @@ class ModelFactory:
             "mobilenetv2": MobileNetV2,
             "efficientnetb0": EfficientNetB0,
             "squeezenet": SqueezeNet,
+            "unet": UNet
         }
 
     @staticmethod

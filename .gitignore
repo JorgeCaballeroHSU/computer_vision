@@ -25,4 +25,5 @@ publickey
 # Optional: data & outputs
 # data/
 # outputs/
-# models/
+# models/*.h5
+.keras/

@@ -482,25 +482,10 @@ def getTrainedModels():
     try:
 
         return db.fetchInfo("""
-            SELECT
-                M.ModelName,
-                MV.ModelVersion,
-                M.TrainingStatus,
-                MM.MSE,
-                MM.r2,
-                MM.loss,
-                MV.CreatedAt
-
-            FROM ModelVersion MV
-
-            INNER JOIN Model M
-                ON M.ModelID = MV.ModelID
-
-            INNER JOIN ModelMetric MM
-                ON MM.ModelMetricID = MV.ModelMetricID
-
-            ORDER BY MV.CreatedAt DESC
-        """)
+            SELECT M.ModelName, MV.ModelVersion, M.TrainingStatus, MM.MSE, MM.r2, MM.loss, MV.CreatedAt FROM ModelVersion MV
+            INNER JOIN Model M ON M.ModelID = MV.ModelID
+            INNER JOIN ModelMetric MM ON MM.ModelMetricID = MV.ModelMetricID
+            ORDER BY MV.CreatedAt DESC""")
 
     finally:
         db.closeConnection()
@@ -516,14 +501,8 @@ def getPredictionModels():
 
         return db.fetchInfo(
             """
-            SELECT DISTINCT
-                M.ModelName
-
-            FROM Model M
-
-            INNER JOIN ModelVersion MV
-                ON MV.ModelID=M.ModelID
-
+            SELECT DISTINCT M.ModelName FROM Model M
+            INNER JOIN ModelVersion MV ON MV.ModelID=M.ModelID
             ORDER BY M.ModelName
             """
         )
@@ -542,29 +521,11 @@ def getPredictionVersions(modelName:str):
     try:
 
         return db.fetchInfo(
-            """
-            SELECT
-
-                MV.ModelVersion,
-                MV.CreatedAt,
-
-                MM.MSE,
-                MM.r2,
-                MM.loss
-
-            FROM ModelVersion MV
-
-            INNER JOIN Model M
-                ON M.ModelID=MV.ModelID
-
-            INNER JOIN ModelMetric MM
-                ON MM.ModelMetricID=MV.ModelMetricID
-
-            WHERE M.ModelName=?
-
-            ORDER BY MV.ModelVersion DESC
-            """,
-            (modelName,)
+            """SELECT MV.ModelVersion, MV.CreatedAt, MM.MSE, MM.r2, MM.loss FROM ModelVersion MV
+            INNER JOIN Model M ON M.ModelID=MV.ModelID
+            INNER JOIN ModelMetric MM ON MM.ModelMetricID=MV.ModelMetricID
+            WHERE M.ModelName=? ORDER BY MV.ModelVersion DESC
+            """, (modelName,)
         )
 
     finally:
@@ -617,35 +578,14 @@ async def runPrediction(
 
         modelInfo = db.fetchInfo(
             """
-            SELECT
-                MW.ModelWeightsPath,
-                D.MaterialType
-
-            FROM Model M
-
-            INNER JOIN ModelVersion MV
-                ON MV.ModelID = M.ModelID
-
-            INNER JOIN ModelWeights MW
-                ON MW.ModelWeightsID = MV.ModelWeightsID
-
-            INNER JOIN DatasetSplit DS
-                ON DS.ModelVersionID = MV.ModelVersionID
-
-            INNER JOIN Dataset D
-                ON D.DatasetID = DS.DatasetID
-
-            WHERE
-                M.ModelName = ?
-            AND
-                MV.ModelVersion = ?
-
-            LIMIT 1
+            SELECT MW.ModelWeightsPath, D.MaterialType FROM Model M
+            INNER JOIN ModelVersion MV ON MV.ModelID = M.ModelID
+            INNER JOIN ModelWeights MW ON MW.ModelWeightsID = MV.ModelWeightsID
+            INNER JOIN DatasetSplit DS ON DS.ModelVersionID = MV.ModelVersionID
+            INNER JOIN Dataset D ON D.DatasetID = DS.DatasetID
+            WHERE M.ModelName = ? AND MV.ModelVersion = ? LIMIT 1
             """,
-            (
-                model,
-                version
-            )
+            (model, version)
         )
 
     finally:
@@ -655,11 +595,7 @@ async def runPrediction(
     if not modelInfo:
 
         raise HTTPException(
-            status_code=404,
-            detail=(
-                f"Model '{model}' "
-                f"version {version} not found."
-            )
+            status_code=404, detail=(f"Model '{model}' " f"version {version} not found.")
         )
 
     modelPath = modelInfo[0]["ModelWeightsPath"]

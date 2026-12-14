@@ -1,530 +1,602 @@
 <!DOCTYPE html>
 <html lang="en">
-<head>
-<meta charset="UTF-8">
-<title>Training</title>
-
-    <style>
-
-        /* SAME STYLE AS YOUR OTHER PAGE */
-        body {
-            margin: 0;
-            font-family: Arial, sans-serif;
-            display: flex;
-            flex-direction: column;
-            min-height: 100vh;
-            background: #f4f4f4;
-        }
-
-        /* HEADER */
-        header {
-            display: flex;
-            align-items: center;
-            background: white;
-            padding: 10px;
-            border-bottom: 1px solid #ccc;
-        }
-
-        header h1 {
-            text-align: center;
-            flex: 1;
-        }
-
-        header img {
-            height: 70px;
-            margin: 10px;
-        }
-
-        /* MAIN */
-        #main {
-            flex: 1;
-            padding: 20px;
-        }
-
-        /* SECTION */
-        .section {
-            background: white;
-            padding: 20px;
-            margin-bottom: 20px;
-            border-radius: 10px;
-        }
-
-        /* MODEL CARDS */
-        .model-container {
-            display: flex;
-            gap: 20px;
-            flex-wrap: nowrap;
-            overflow-x: auto;
-            overflow-y: hidden;
-            scroll-behavior: smooth;
-        }
-
-        .model-card {
-            width: 280px;
-            min-width: 280px;
-            flex-shrink: 0;
-            padding: 15px;
-            border-radius: 10px;
-            background: #fafafa;
-            border: 1px solid #ddd;
-        }
-
-        /* FORM */
-        label {
-            display: block;
-            margin-top: 15px;
-        }
-        
-        input, select {
-            width: 100%;
-            margin-top: 5px;
-            padding: 8px;            
-            box-sizing: border-box; /* ✅ prevents overflow */
-            border: 1px solid #ccc;
-            border-radius: 5px;
-
-        }
-
-        /* BUTTON */
-        button {
-            padding: 8px 12px;
-            margin-top: 10px;
-            background: #8a1538;
-            color: white;
-            border: none;
-            cursor: pointer;
-        }
-
-        button:hover {
-            background: #a61d46;
-        }
-
-        /* FOOTER (UNCHANGED) */
-        #footer {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            background: #8a1538;
-            color: white;
-            padding: 10px 20px;
-        }
-
-        .footer-left, .footer-right {
-            width: 30%;
-        }
-
-        .footer-center {
-            width: 40%;
-            text-align: center;
-        }
-
-        /* table*/
-
-        table {
-            border-collapse: collapse;
-            background: white;
-        }
-
-        th {
-            background: #8a1538;
-            color: white;
-            padding: 8px;
-        }
-
-        td {
-            padding: 6px;
-        }
-        
-        .training-layout {
-            display: flex;
-            gap: 20px;
-            align-items: flex-start;
-        }
-
-        .config {
-            flex: 0.9;   /* left side */
-        }
-
-        .results {
-            flex: 1.3;   /* right side */
-        }
-
-
-    </style>
-</head>
-
-<body>
-
-<!-- ✅ SAME HEADER -->
-<header>
-    <img src="../static/Geotechnical Department.png">
-    <h1>Training</h1>
-    <img src="../static/Uni-Logo.jpeg">
-</header>
-
-<div id="main">
-
-    <!-- ✅ MODEL SELECTION -->
-    <div class="section">
-        <h2>Available Models</h2>
-
-        <div class="model-container">
-
-            <div class="model-card">
-                <h3>AlexNet</h3>
-                <p>Classic CNN architecture</p>
-                <p><strong>Task:</strong> PSD Regression</p>
-                <button onclick="selectModel('AlexNet')">Select</button>
-            </div>
-
-            <div class="model-card">
-                <h3>VGG19</h3>
-                <p>Deep convolutional network</p>
-                <p><strong>Task:</strong> PSD Regression</p>
-                <button onclick="selectModel('VGG19')">Select</button>
-            </div>
-
-            <div class="model-card">
-                <h3>ResNet50</h3>
-                <p>Residual neural network</p>
-                <p><strong>Task:</strong> PSD Regression</p>
-                <button onclick="selectModel('ResNet50')">Select</button>
-            </div>
-
-            <div class="model-card">
-                <h3>DenseNet121</h3>
-                <p>Densely connected CNN</p>
-                <p><strong>Task:</strong> PSD Regression</p>
-                <button onclick="selectModel('DenseNet121')">Select</button>
-            </div>
-
-            <div class="model-card">
-                <h3>InceptionV3</h3>
-                <p>Multi-scale feature extractor</p>
-                <p><strong>Task:</strong> PSD Regression</p>
-                <button onclick="selectModel('InceptionV3')">Select</button>
-            </div>
-
-            <div class="model-card">
-                <h3>Xception</h3>
-                <p>Depthwise separable CNN</p>
-                <p><strong>Task:</strong> PSD Regression</p>
-                <button onclick="selectModel('Xception')">Select</button>
-            </div>
-
-            <div class="model-card">
-                <h3>NASNet</h3>
-                <p>Neural architecture search model</p>
-                <p><strong>Task:</strong> PSD Regression</p>
-                <button onclick="selectModel('NASNet')">Select</button>
-            </div>
-
-            <div class="model-card">
-                <h3>MobileNetV2</h3>
-                <p>Lightweight mobile CNN</p>
-                <p><strong>Task:</strong> PSD Regression</p>
-                <button onclick="selectModel('MobileNetV2')">Select</button>
-            </div>
-
-            <div class="model-card">
-                <h3>EfficientNetB0</h3>
-                <p>Efficient scaled CNN</p>
-                <p><strong>Task:</strong> PSD Regression</p>
-                <button onclick="selectModel('EfficientNetB0')">Select</button>
-            </div>
-
-            <div class="model-card">
-                <h3>SqueezeNet</h3>
-                <p>Compact CNN with Fire modules</p>
-                <p><strong>Task:</strong> PSD Regression</p>
-                <button onclick="selectModel('SqueezeNet')">Select</button>
-            </div>
-
-            <div class="model-card">
-                <h3>UNet</h3>
-                <p>Image segmentation architecture</p>
-                <p><strong>Task:</strong> Particle Mask Generation</p>
-                <button onclick="selectModel('UNet')">Select</button>
-            </div>
-
-        </div>
-    </div>
-
-    <div class="training-layout">
-        <!-- ✅ CONFIGURATION -->
-        <div class="section config">
-            <h2>Training Configuration</h2>
-
-            <label>
-                Selected Model:
-                <input type="text" id="selectedModel" readonly>
-            </label>
-
-            <label>
-                Dataset:
-                <select id="datasetName">
-                    <option value="">
-                        Loading datasets...
-                    </option>
-                </select>
-            </label>
-
-
-            <label>
-                Training Split (%):
-                <input type="number" id="trainSplit" value="80">
-            </label>
-
-            <label>
-                Validation Split (%):
-                <input type="number" id="valSplit" value="20">
-            </label>
-
-            <h3>Hyperparameters</h3>
-
-            <label>
-                Learning Rate:
-                <input type="number" id="lr" value="0.001" step="0.0001">
-            </label>
-
-            <label>
-                Batch Size:
-                <input type="number" id="batch" value="16">
-            </label>
-
-            <label>
-                Epochs:
-                <input type="number" id="epochs" value="10">
-            </label>
-        </div>
-
-        <!--Trained models reults section-->
-        <div class="section results">
-            <h2>Trained Models</h2>
-
-            <table id="trainedModelsTable" border="1" style="width:100%; text-align:center; overflow-y: auto;">
-                <thead>
-                    <tr>
-                        <th>Model</th>
-                        <th>Version</th>
-                        <th>Status</th>
-                        <th>MSE</th>
-                        <th>R²</th>
-                        <th>Loss</th>
-                        <th>Date</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <!-- dynamically filled -->
-                </tbody>
-            </table>
-        </div>
-
-    </div>
-
-
-    <!-- ✅ ACTION -->
-    <div class="section">
-        <h2>Training</h2>
-
-        <button onclick="startTraining()">Start Training</button>
-    </div>
-
-</div>
-
-<!-- ✅ SAME FOOTER -->
-<footer id="footer">
-    <div class="footer-left">
-       <strong>Betreuer</strong><br>
-        Sascha Henke<br>
-        Univ.-Prof. Dr.–Ing. habil <br>
-        📧 sascha.henke@hsu-hh.de <br>
-        📞 +49406541-3351
-    </div>
-
-    <div class="footer-center">
-        Computer Vision Projekt
-    </div>
-
-    <div class="footer-right">
-        <strong>Wissenschaftlicher Mitarbeiter</strong><br>
-        Jorge Enrique Caballero Castillo<br>
-        M.Sc.KI (Student), M.Sc. Geologie, B.Sc. Computerwissenschaft, B.Sc.Geoingenieurwesen  <br>
-        📧 caballej@hsu-hh.de <br>
-        📞 +49406541-2927
-    </div>
-</footer>
-
-<script>
-
-    /* LOAD TRAINED MODELS */
-    async function loadTrainedModels() {
-
-        try {
-
-            const response =
-                await fetch("/training/trained-models");
-
-            const trainedModels =
-                await response.json();
-
-            const table =
-                document.querySelector(
-                    "#trainedModelsTable tbody"
-                );
-
-            table.innerHTML = "";
-
-            trainedModels.forEach(model => {
-
-                const row =
-                    document.createElement("tr");
-
-                row.innerHTML = `
-                    <td>${model.ModelName}</td>
-                    <td>v${model.ModelVersion}</td>
-                    <td>${model.TrainingStatus}</td>
-                    <td>${model.MSE ?? "-"}</td>
-                    <td>${model.r2 ?? "-"}</td>
-                    <td>${model.loss ?? "-"}</td>
-                    <td>${model.CreatedAt}</td>
-                `;
-
-                table.appendChild(row);
-            });
-
-        } catch(error) {
-
-            console.error(
-                "Error loading trained models:",
-                error
-            );
-        }
-    }
-    /* LOAD DATASETS */
-    async function loadDatasets() {
-
-        try {
-
-            const response =
-                await fetch("/training/datasets");
-
-            if (!response.ok) {
-                throw new Error(
-                    `HTTP ${response.status}`
-                );
+    <head>
+        <meta name="MSRAI_Label_c3feb43e-95d4-42a1-ae97-85d136991a95_AI_Disclosure" content="Made with AI">
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>PSD | CNN Training</title>
+        <style>
+            /* Shared provisional PSD palette from the updated annotation page. */
+            :root {
+                --primary: #8a1538;
+                --primary-dark: #64102a;
+                --accent: #c18b54;
+                --background: #f5f3f2;
+                --surface: #fff;
+                --ink: #24262d;
+                --muted: #606772;
+                --line: #dcd9d8;
+                --success: #206c4e;
+                --danger: #aa2d3c
             }
 
-            const datasets =
-                await response.json();
-
-            console.log(
-                "Datasets loaded:",
-                datasets
-            );
-
-            const datasetSelect =
-                document.getElementById("datasetName");
-
-            datasetSelect.innerHTML = "";
-
-            if (datasets.length === 0) {
-
-                const option =
-                    document.createElement("option");
-
-                option.value = "";
-                option.textContent =
-                    "No datasets available";
-
-                datasetSelect.appendChild(option);
-
-                return;
+            * {
+                box-sizing: border-box
             }
 
-            datasets.forEach(dataset => {
-
-                const option =
-                    document.createElement("option");
-
-                option.value =
-                    dataset.DatasetID;
-
-                option.textContent =
-                    `[${dataset.DatasetID}] ${dataset.ProjectName} (${dataset.MaterialType})`;
-
-                datasetSelect.appendChild(option);
-            });
-
-        } catch(error) {
-
-            console.error(
-                "Error loading datasets:",
-                error
-            );
-
-            const datasetSelect =
-                document.getElementById("datasetName");
-
-            datasetSelect.innerHTML = `
-                <option value="">
-                    Failed to load datasets
-                </option>
-            `;
-        }
-    }
-    /* CALLS THE MODELS TRAINED*/
-    loadTrainedModels();
-    loadDatasets();
-
-    /* SELECT MODEL */
-    function selectModel(name) {
-        document.getElementById("selectedModel").value = name;
-    }
-
-    /* TRAINING */
-    function startTraining() {
-
-        const config = {
-            model: document.getElementById("selectedModel").value,
-            dataset: document.getElementById("datasetName").value,
-            train_split: document.getElementById("trainSplit").value,
-            val_split: document.getElementById("valSplit").value,
-            hyperparameters: {
-                lr: document.getElementById("lr").value,
-                batch: document.getElementById("batch").value,
-                epochs: document.getElementById("epochs").value
+            body {
+                margin: 0;
+                min-height: 100vh;
+                display: flex;
+                flex-direction: column;
+                font: 15px/1.5 system-ui,Arial,sans-serif;
+                color: var(--ink);
+                background: var(--background)
             }
-        };
 
-        console.log("Training config:", config);
+            header {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 15px;
+                padding: 12px 20px;
+                background: white;
+                border-bottom: 3px solid var(--primary)
+            }
 
-        fetch("/train", {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json"
-            },
-            body: JSON.stringify({
-                ModelName: config.model,
-                DatasetID: Number(config.dataset),
-                TrainingPercentage: Number(config.train_split),
-                ValidationPercentage: Number(config.val_split),
-                LearningRate: Number(config.hyperparameters.lr),
-                BatchSize: Number(config.hyperparameters.batch),
-                Epochs: Number(config.hyperparameters.epochs)
-            })
-        })
-        .then(res => res.json())
-        
-        .then(data => {
-            alert("Training finished!");
-            loadTrainedModels();
-        });
+            header img {
+                height: 55px;
+                max-width: 120px;
+                object-fit: contain
+            }
 
-        alert("Training started!");
-    }
+            header h1 {
+                margin: 0;
+                font-size: 1.5rem;
+                text-align: center
+            }
 
-</script>
+            header p {
+                margin: 0;
+                color: var(--muted);
+                text-align: center;
+                font-size: .9rem
+            }
 
-</body>
+            main {
+                flex: 1;
+                padding: 20px;
+                max-width: 1500px;
+                width: 100%;
+                margin: auto
+            }
+
+            .section {
+                background: var(--surface);
+                border: 1px solid var(--line);
+                border-radius: 12px;
+                padding: 20px;
+                margin-bottom: 18px;
+                box-shadow: 0 4px 16px #23151b0b
+            }
+
+            .section h2 {
+                margin-top: 0;
+                font-size: 1.2rem
+            }
+
+            .model-container {
+                display: flex;
+                gap: 12px;
+                overflow-x: auto;
+                padding: 4px 0 12px
+            }
+
+            .model-card {
+                min-width: 215px;
+                max-width: 215px;
+                border: 2px solid var(--line);
+                border-radius: 10px;
+                padding: 14px;
+                background: #faf8f8
+            }
+
+            .model-card.selected {
+                border-color: var(--primary);
+                background: #fbf0f3
+            }
+
+            .model-card h3 {
+                margin: 0 0 5px
+            }
+
+            .model-card p {
+                margin: 6px 0;
+                color: var(--muted);
+                font-size: .88rem
+            }
+
+            .model-card button {
+                width: 100%
+            }
+
+            .model-card.unavailable {
+                opacity: .65
+            }
+
+            .training-layout {
+                display: grid;
+                grid-template-columns: minmax(300px,1fr) minmax(0,1.35fr);
+                gap: 18px;
+                align-items: start
+            }
+
+            .form-grid {
+                display: grid;
+                grid-template-columns: repeat(2,minmax(0,1fr));
+                gap: 12px
+            }
+
+            .field {
+                margin-bottom: 12px
+            }
+
+            .field label {
+                display: block;
+                font-weight: 600;
+                margin-bottom: 4px
+            }
+
+            .field input,.field select {
+                width: 100%;
+                padding: 9px;
+                border: 1px solid #aeb2b8;
+                border-radius: 7px;
+                background: white;
+                color: var(--ink)
+            }
+
+            .field small {
+                color: var(--muted)
+            }
+
+            button {
+                padding: 10px 14px;
+                background: var(--primary);
+                color: white;
+                border: 0;
+                border-radius: 8px;
+                cursor: pointer
+            }
+
+            button:hover {
+                background: var(--primary-dark)
+            }
+
+            button:disabled {
+                opacity: .55;
+                cursor: not-allowed
+            }
+
+            button:focus-visible,input:focus-visible,select:focus-visible {
+                outline: 3px solid var(--accent);
+                outline-offset: 2px
+            }
+
+            .secondary {
+                background: #eee9e9;
+                color: var(--ink)
+            }
+
+            .secondary:hover {
+                background: #ded7d7
+            }
+
+            .hint {
+                padding: 10px;
+                background: #f1f2f4;
+                border-left: 4px solid #aeb2b8;
+                border-radius: 6px;
+                font-size: .9rem;
+                margin: 12px 0
+            }
+
+            .error {
+                color: var(--danger)
+            }
+
+            .good {
+                color: var(--success)
+            }
+
+            .muted {
+                color: var(--muted)
+            }
+
+            .scroll {
+                overflow: auto;
+                max-height: 550px
+            }
+
+            table {
+                border-collapse: collapse;
+                width: 100%;
+                font-size: .9rem
+            }
+
+            th {
+                background: var(--primary);
+                color: white;
+                text-align: left;
+                position: sticky;
+                top: 0
+            }
+
+            td,th {
+                padding: 9px;
+                border-bottom: 1px solid var(--line)
+            }
+
+            tr:nth-child(even) td {
+                background: #faf8f8
+            }
+
+            .actions {
+                display: flex;
+                gap: 10px;
+                flex-wrap: wrap;
+                align-items: center
+            }
+
+            #status {
+                min-height: 1.5em
+            }
+
+            footer {
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                gap: 20px;
+                flex-wrap: wrap;
+                background: var(--primary);
+                color: white;
+                padding: 12px 20px;
+                font-size: .85rem
+            }
+
+            .footer-left,.footer-right {
+                width: 30%
+            }
+
+            .footer-center {
+                width: 30%;
+                text-align: center;
+                font-weight: bold
+            }
+
+            @media(max-width: 800px) {
+                .training-layout {
+                    grid-template-columns:1fr
+                }
+
+                .form-grid {
+                    grid-template-columns: 1fr
+                }
+
+                header img {
+                    height: 35px
+                }
+
+                header h1 {
+                    font-size: 1.1rem
+                }
+
+                footer>div {
+                    width: auto!important
+                }
+            }
+        </style>
+    </head>
+    <body>
+        <header>
+            <img src="/static/Geotechnical Department.png" alt="Geotechnical Department">
+            <div>
+                <h1>CNN Training</h1>
+                <p>Particle-size distribution estimation</p>
+            </div>
+            <img src="/static/Uni-Logo.jpeg" alt="University logo">
+        </header>
+        <main>
+            <section class="section">
+                <h2>Available models</h2>
+                <p class="muted">Choose a direct PSD regression architecture. U-Net remains excluded because it produces spatial maps.</p>
+                <div class="model-container" id="models"></div>
+            </section>
+            <div class="training-layout">
+                <section class="section">
+                    <h2>Training configuration</h2>
+                    <form id="trainingForm">
+                        <div class="field">
+                            <label for="selectedModel">Selected model</label>
+                            <input id="selectedModel" name="ModelName" readonly required>
+                        </div>
+                        <div class="field">
+                            <label for="datasetName">Experimental dataset</label>
+                            <select id="datasetName" name="DatasetID" required>
+                                <option value="">Loading datasets...</option>
+                            </select>
+                        </div>
+                        <div class="field">
+                            <label for="initialization">Backbone initialization</label>
+                            <select id="initialization" name="WeightsInitialization">
+                                <option value="random">Random</option>
+                                <option value="imagenet">ImageNet pretrained</option>
+                            </select>
+                            <small id="initializationHint">Select a model first.</small>
+                        </div>
+                        <h3>Physical-mixture partitions</h3>
+                        <p class="hint">Choose how much data to use for training, validation, and testing. The same split will be used when comparing models on this dataset.</p>
+                        <div class="form-grid">
+                            <div class="field">
+                                <label for="trainSplit">Training (%)</label>
+                                <input type="number" id="trainSplit" min="1" max="98" step="1" value="70" required>
+                            </div>
+                            <div class="field">
+                                <label for="valSplit">Validation (%)</label>
+                                <input type="number" id="valSplit" min="1" max="98" step="1" value="15" required>
+                            </div>
+                            <div class="field">
+                                <label for="testSplit">Test (%)</label>
+                                <input type="number" id="testSplit" min="1" max="98" step="1" value="15" required>
+                            </div>
+                            <div class="field">
+                                <label>Partition total</label>
+                                <output id="splitTotal">100%</output>
+                            </div>
+                        </div>
+                        <h3>Hyperparameters</h3>
+                        <div class="form-grid">
+                            <div class="field">
+                                <label for="lr">Learning rate</label>
+                                <input type="number" id="lr" value="0.001" min="0.000000001" step="any" required>
+                            </div>
+                            <div class="field">
+                                <label for="batch">Batch size</label>
+                                <input type="number" id="batch" value="16" min="1" step="1" required>
+                            </div>
+                            <div class="field">
+                                <label for="epochs">Epochs</label>
+                                <input type="number" id="epochs" value="10" min="1" step="1" required>
+                            </div>
+                            <div class="field">
+                                <label for="splitSeed">Split seed</label>
+                                <input type="number" id="splitSeed" value="42" min="0" max="2147483647" step="1" required>
+                            </div>
+                            <div class="field">
+                                <label for="trainingSeed">Training seed</label>
+                                <input type="number" id="trainingSeed" value="123" min="0" max="2147483647" step="1" required>
+                            </div>
+                        </div>
+                        <p class="hint">Training uses the images already prepared for this dataset. The training seed helps make repeated runs more consistent.</p>
+                        <div class="actions">
+                            <button type="submit" id="startButton">Start training</button>
+                            <button type="button" class="secondary" id="refreshButton">Refresh results</button>
+                        </div>
+                    </form>
+                    <p id="status" role="status" aria-live="polite"></p>
+                </section>
+                <section class="section">
+                    <h2>Training runs</h2>
+                    <p class="muted">Validation metrics shown here are tile-level metrics for saved runs. They are not independent test results.</p>
+                    <div class="scroll">
+                        <table id="trainedModelsTable">
+                            <thead>
+                                <tr>
+                                    <th>Model</th>
+                                    <th>Version</th>
+                                    <th>Status</th>
+                                    <th>MSE</th>
+                                    <th>MAE</th>
+                                    <th>Loss</th>
+                                    <th>Date</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td colspan="8">Loading...</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+            </div>
+        </main>
+        <footer id="footer">
+            <div class="footer-left">
+                <strong>Betreuer</strong>
+                <br>Sascha Henke<br>Univ.-Prof. Dr.–Ing. habil<br>📧 sascha.henke@hsu-hh.de<br>📞 +49406541-3351
+            </div>
+            <div class="footer-center">Computer Vision Projekt</div>
+            <div class="footer-right">
+                <strong>Wissenschaftlicher Mitarbeiter</strong>
+                <br>Jorge Enrique Caballero Castillo<br>M.Sc.KI (Student), M.Sc. Geologie, B.Sc. Computerwissenschaft, B.Sc.Geoingenieurwesen<br>📧 caballej@hsu-hh.de<br>📞 +49406541-2927
+            </div>
+        </footer>
+        <script>
+            ( () => {
+                'use strict';
+                const $ = id => document.getElementById(id);
+                const models = [['alexnet', 'AlexNet', 'Classic CNN', false], ['vgg19', 'VGG19', 'Deep convolutional network', true], ['resnet50', 'ResNet50', 'Residual network', true], ['densenet121', 'DenseNet121', 'Dense connections', true], ['inceptionv3', 'InceptionV3', 'Multiscale features', true], ['xception', 'Xception', 'Depthwise separable CNN', true], ['nasnet', 'NASNet', 'NASNetMobile backbone', true], ['mobilenetv2', 'MobileNetV2', 'Efficient mobile CNN', true], ['efficientnetb0', 'EfficientNetB0', 'Compound-scaled CNN', true], ['squeezenet', 'SqueezeNet', 'Fire modules', false], ['unet', 'U-Net', 'Segmentation only', false]];
+                let selected = null;
+                let running = false;
+                const showStatus = (text, isError=false) => {
+                    $('status').textContent = text;
+                    $('status').className = isError ? 'error' : 'good';
+                }
+                ;
+                const format = value => value == null ? '–' : (typeof value === 'number' ? Number(value).toPrecision(5) : String(value));
+                function renderModels() {
+                    const container = $('models');
+                    container.replaceChildren();
+                    for (const [id,label,description,pretrained] of models) {
+                        const card = document.createElement('article');
+                        card.className = 'model-card' + (id === 'unet' ? ' unavailable' : '');
+                        const heading = document.createElement('h3');
+                        heading.textContent = label;
+                        const p = document.createElement('p');
+                        p.textContent = description;
+                        const task = document.createElement('p');
+                        task.textContent = id === 'unet' ? 'Particle segmentation (postponed)' : 'Direct PSD regression';
+                        const button = document.createElement('button');
+                        button.type = 'button';
+                        button.textContent = id === 'unet' ? 'Not available' : 'Select';
+                        button.disabled = id === 'unet';
+                        button.addEventListener('click', () => {
+                            selected = {
+                                id,
+                                pretrained
+                            };
+                            $('selectedModel').value = id;
+                            document.querySelectorAll('.model-card').forEach(c => c.classList.remove('selected'));
+                            card.classList.add('selected');
+                            $('initialization').querySelector('[value="imagenet"]').disabled = !pretrained;
+                            if (!pretrained)
+                                $('initialization').value = 'random';
+                            $('initializationHint').textContent = pretrained ? 'Random or ImageNet backbone weights available.' : 'Random initialization only.';
+                        }
+                        );
+                        card.append(heading, p, task, button);
+                        container.append(card);
+                    }
+                }
+                async function fetchJSON(url, options) {
+                    const response = await fetch(url, options);
+                    const data = await response.json().catch( () => ({}));
+                    if (!response.ok)
+                        throw Error(typeof data.detail === 'string' ? data.detail : `HTTP ${response.status}`);
+                    return data;
+                }
+                async function loadDatasets() {
+                    const select = $('datasetName');
+                    select.replaceChildren();
+                    try {
+                        const rows = await fetchJSON('/training/datasets');
+                        if (!Array.isArray(rows) || !rows.length) {
+                            select.add(new Option('No datasets available',''));
+                            return;
+                        }
+                        select.add(new Option('Choose a dataset',''));
+                        rows.forEach(row => select.add(new Option(`[${row.DatasetID}] ${row.ProjectName} (${row.MaterialType})`,String(row.DatasetID))));
+                    } catch (error) {
+                        select.add(new Option('Unable to load datasets',''));
+                        showStatus(error.message, true);
+                    }
+                }
+                async function loadTrainedModels() {
+                    const body = $('trainedModelsTable').querySelector('tbody');
+                    try {
+                        const rows = await fetchJSON('/training/trained-models');
+                        body.replaceChildren();
+                        if (!rows.length) {
+                            const tr = document.createElement('tr');
+                            const td = document.createElement('td');
+                            td.colSpan = 7;
+                            td.textContent = 'No training runs registered.';
+                            tr.append(td);
+                            body.append(tr);
+                            return;
+                        }
+                        for (const row of rows) {
+                            const tr = document.createElement('tr');
+                            for (const key of ['ModelName', 'ModelVersion', 'TrainingStatus', 'MSE', 'MAE', 'loss', 'CreatedAt']) {
+                                const td = document.createElement('td');
+                                td.textContent = format(row[key]);
+                                tr.append(td);
+                            }
+                            body.append(tr);
+                        }
+                    } catch (error) {
+                        body.replaceChildren();
+                        const tr = document.createElement('tr');
+                        const td = document.createElement('td');
+                        td.colSpan = 7;
+                        td.textContent = `Failed to load runs: ${error.message}`;
+                        tr.append(td);
+                        body.append(tr);
+                    }
+                }
+                function total() {
+                    const values = ['trainSplit', 'valSplit', 'testSplit'].map(id => Number($(id).value));
+                    const sum = values.reduce( (a, b) => a + b, 0);
+                    $('splitTotal').textContent = Number.isFinite(sum) ? `${sum}%` : 'Invalid';
+                    $('splitTotal').className = Math.abs(sum - 100) < 1e-9 ? 'good' : 'error';
+                    return sum;
+                }
+                function integer(id, min=1) {
+                    const value = Number($(id).value);
+                    if (!Number.isSafeInteger(value) || value < min)
+                        throw Error(`${id} must be an integer >= ${min}`);
+                    return value;
+                }
+                async function startTraining(event) {
+                    event.preventDefault();
+                    if (running)
+                        return;
+                    try {
+                        if (!selected)
+                            throw Error('Select a CNN architecture');
+                        const datasetID = integer('datasetName');
+                        const train = integer('trainSplit')
+                          , validation = integer('valSplit')
+                          , test = integer('testSplit');
+                        if (train + validation + test !== 100)
+                            throw Error('Training, validation and test must sum to 100%');
+                        const learningRate = Number($('lr').value);
+                        if (!Number.isFinite(learningRate) || learningRate <= 0)
+                            throw Error('Learning rate must be positive');
+                        const payload = {
+                            ModelName: selected.id,
+                            DatasetID: datasetID,
+                            TrainingPercentage: train,
+                            ValidationPercentage: validation,
+                            TestPercentage: test,
+                            LearningRate: learningRate,
+                            BatchSize: integer('batch'),
+                            Epochs: integer('epochs'),
+                            WeightsInitialization: $('initialization').value,
+                            SplitSeed: integer('splitSeed', 0),
+                            TrainingSeed: integer('trainingSeed', 0)
+                        };
+                        if (payload.WeightsInitialization === 'imagenet' && !selected.pretrained)
+                            throw Error('ImageNet initialization is not available for this model');
+                        running = true;
+                        $('startButton').disabled = true;
+                        showStatus('Training request running. This endpoint is synchronous; the request may take a long time.');
+                        const result = await fetchJSON('/train', {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json'
+                            },
+                            body: JSON.stringify(payload)
+                        });
+                        showStatus(`Training completed. ModelVersionID: ${result.results?.ModelVersionID ?? 'not returned'}`);
+                        await loadTrainedModels();
+                    } catch (error) {
+                        showStatus(`Training failed: ${error.message}`, true);
+                        await loadTrainedModels();
+                    } finally {
+                        running = false;
+                        $('startButton').disabled = false;
+                    }
+                }
+                renderModels();
+                loadDatasets();
+                loadTrainedModels();
+                ['trainSplit', 'valSplit', 'testSplit'].forEach(id => $(id).addEventListener('input', total));
+                $('trainingForm').addEventListener('submit', startTraining);
+                $('refreshButton').addEventListener('click', loadTrainedModels);
+            }
+            )();
+        </script>
+    </body>
 </html>

@@ -1,1177 +1,774 @@
 <!DOCTYPE html>
 <html lang="en">
     <head>
-        <meta charset="UTF-8">
-        <title>Bildanmerkung</title>
-
+        <meta name="MSRAI_Label_c3feb43e-95d4-42a1-ae97-85d136991a95_AI_Disclosure" content="Made with AI">
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>PSD | Image annotation</title>
         <style>
+            /* Provisional palette: burgundy/neutral HSU-inspired colors. Replace tokens
+   with the exact Deformation-project CSS when that stylesheet is supplied. */
+            :root {
+                --primary: #8a1538;
+                --primary-dark: #64102a;
+                --accent: #c18b54;
+                --background: #f5f3f2;
+                --surface: #fff;
+                --ink: #24262d;
+                --muted: #606772;
+                --line: #dcd9d8;
+                --success: #206c4e;
+                --danger: #aa2d3c;
+                --shadow: 0 8px 28px #23151b16
+            }
+
+            * {
+                box-sizing: border-box
+            }
+
             body {
                 margin: 0;
-                font-family: Arial, sans-serif;
-                display: flex;
-                flex-direction: column;
-                height: 100vh;
-                background: #f4f4f4;
+                font: 15px/1.5 system-ui,Arial,sans-serif;
+                color: var(--ink);
+                background: var(--background)
             }
 
-            
-            /* NEW container */
-            #app {
-                display: flex;
-                flex: 1; /* take full height except footer */
-                overflow: hidden;
-            }
-
-
-            /* ===== SIDEBAR ===== */
-            #sidebar {
-                width: 220px;
-                background:  #f4f4f4;
-                color: white;
-                overflow-y: auto;
-                padding: 10px;
-            }
-
-            .thumbnail {
-                width: 100%;
-                cursor: pointer;
-                margin-bottom: 10px;
-                border: 2px solid transparent;
-            }
-
-            .thumbnail:hover {
-                border: 2px solid white;
-            }
-
-            /* ===== MAIN ===== */
-            #main {
-                
-                flex: 1;
-                display: flex;
-                flex-direction: column;
-
-            }
-
-            /* HEADER */
-            header {
-                display: flex;
-                align-items: center;
-                background: white;
-                padding: 10px;
-                border-bottom: 1px solid #ccc;
-            }
-
-            header h1 {
-                text-align: center;
-                flex: 1;
-            }
-            header img {
-                height: 70px;
-                margin-right: 10px;
-                margin-left: 10px;
-            }
-
-
-            /* IMAGE AREA */
-            #viewer {
-                flex: 1;
-                display: flex;
-                justify-content: center;
-                align-items: center;
-                background: #ddd;
-            }
-
-            #viewer img {
-                max-height: 600px;
-                max-width: 1500px;
-            }
-
-            /* CONTROLS */
-            #controls {
-                padding: 10px;
-                background: white;
-                border-top: 1px solid #ccc;
+            button,input,select,textarea {
+                font: inherit
             }
 
             button {
-                padding: 8px 12px;
-                margin-right: 5px;
-                background: #8a1538;
+                border: 0;
+                border-radius: 8px;
+                background: var(--primary);
                 color: white;
-                border: none;
-                cursor: pointer;
+                padding: 10px 14px;
+                cursor: pointer
             }
 
             button:hover {
-                background: #a61d46;
+                background: var(--primary-dark)
             }
 
-            /* METADATA */
-            #metadata {
-                font-size: 14px;
-                margin-top: 5px;
+            button:disabled {
+                opacity: .5;
+                cursor: not-allowed
             }
 
-            /* FORM */
-            #form {
-                display: none;
-                margin-top: 10px;
+            .secondary {
+                background: #eee9e9;
+                color: var(--ink)
             }
 
-            input, textarea {
+            .secondary:hover {
+                background: #ded7d7
+            }
+
+            button:focus-visible,input:focus-visible,select:focus-visible {
+                outline: 3px solid var(--accent);
+                outline-offset: 2px
+            }
+
+            header {
+                background: var(--surface);
+                border-bottom: 3px solid var(--primary);
+                padding: 14px 22px;
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 15px
+            }
+
+            header h1 {
+                font-size: 1.4rem;
+                margin: 0
+            }
+
+            header p {
+                margin: 0;
+                color: var(--muted);
+                font-size: .88rem
+            }
+
+            .logos {
+                display: flex;
+                gap: 12px;
+                align-items: center
+            }
+
+            .logos img {
+                height: 55px;
+                max-width: 120px;
+                object-fit: contain
+            }
+
+            .shell {
+                display: grid;
+                grid-template-columns: 190px minmax(0,1fr);
+                min-height: calc(100vh - 205px)
+            }
+
+            aside#thumbs {
+                background: #e9e6e5;
+                border-right: 1px solid var(--line);
+                padding: 12px;
+                overflow: auto;
+                max-height: calc(100vh - 185px)
+            }
+
+            .thumb {
                 width: 100%;
+                border: 3px solid transparent;
+                border-radius: 8px;
                 margin-bottom: 8px;
+                cursor: pointer
             }
 
-            /*=== RIGHT SIDEBAR ===*/
-            
-            #rightSidebar {
+            .thumb.selected {
+                border-color: var(--primary)
+            }
+
+            main {
+                padding: 18px;
+                min-width: 0
+            }
+
+            .toolbar {
+                display: flex;
+                gap: 8px;
+                flex-wrap: wrap;
+                margin-bottom: 12px
+            }
+
+            .viewer {
+                height: min(56vh,570px);
+                min-height: 250px;
+                background: #e4e1e0;
+                border: 1px solid var(--line);
+                border-radius: 12px;
+                display: grid;
+                place-items: center;
+                overflow: hidden
+            }
+
+            .viewer img {
+                max-width: 100%;
+                max-height: 100%;
+                object-fit: contain
+            }
+
+            .viewer .placeholder {
+                color: var(--muted)
+            }
+
+            .status {
+                margin-top: 12px;
+                background: var(--surface);
+                border: 1px solid var(--line);
+                border-radius: 9px;
+                padding: 12px
+            }
+
+            .status p {
+                margin: 5px 0
+            }
+
+            .progress {
+                width: 100%
+            }
+
+            footer {
+                padding: 16px 24px;
+                background: var(--primary);
+                color: white;
+                display: flex;
+                justify-content: space-between;
+                gap: 20px;
+                flex-wrap: wrap;
+                font-size: .85rem
+            }
+
+            footer strong {
+                display: block
+            }
+
+            footer .center {
+                font-weight: 700;
+                align-self: center
+            }
+
+            .drawer {
                 position: fixed;
-                top: 0;
-                right: -400px; /* hidden initially */
-                width: 400px;
-                height: 100%;
-                background: #fff;
-                box-shadow: -2px 0 5px rgba(0,0,0,0.3);
-                transition: right 0.3s ease;
-                z-index: 1000;
+                inset: 0 0 0 auto;
+                width: min(510px,100%);
+                background: var(--surface);
+                box-shadow: var(--shadow);
+                z-index: 5;
+                transform: translateX(102%);
+                transition: transform .2s;
+                display: flex;
+                flex-direction: column
             }
 
-            #rightSidebar.open {
-                right: 0;
+            .drawer.open {
+                transform: translateX(0)
             }
 
-            .sidebar-content {
-                padding: 20px;
-            }
-
-            .close-btn {
-                cursor: pointer;
-                float: right;
-                font-size: 20px;
-            }
-
-            /* ===== FOOTER ===== */
-            #footer {
+            .drawer-header {
+                padding: 14px 20px;
                 display: flex;
                 justify-content: space-between;
                 align-items: center;
-                background: #8a1538;
-                color: white;
-                padding: 10px 20px;
-                font-size: 14px;
+                border-bottom: 1px solid var(--line)
             }
 
-            /* Left / Right sections */
-            .footer-left,
-            .footer-right {
-                width: 30%;
+            .drawer-content {
+                padding: 20px;
+                overflow-y: auto;
+                flex: 1
             }
 
-            /* Center section */
-            .footer-center {
-                text-align: center;
-                width: 40%;
-                font-weight: bold;
-                font-size: 16px;
+            .drawer h2 {
+                margin: 0;
+                font-size: 1.15rem
             }
 
+            .field {
+                margin-bottom: 13px
+            }
+
+            .field label {
+                display: block;
+                font-weight: 600;
+                margin-bottom: 4px
+            }
+
+            .field input,.field select,.field textarea {
+                display: block;
+                width: 100%;
+                border: 1px solid #aeb2b8;
+                border-radius: 7px;
+                padding: 9px;
+                background: white;
+                color: var(--ink)
+            }
+
+            .field small {
+                color: var(--muted)
+            }
+
+            .grid {
+                display: grid;
+                grid-template-columns: 1fr 1fr;
+                gap: 10px
+            }
+
+            .hint {
+                padding: 10px;
+                border-radius: 8px;
+                background: #f8f0f2;
+                border-left: 4px solid var(--primary);
+                font-size: .88rem;
+                margin: 12px 0
+            }
+
+            .error {
+                color: var(--danger)
+            }
+
+            .good {
+                color: var(--success)
+            }
+
+            .inline-actions {
+                display: flex;
+                gap: 8px;
+                flex-wrap: wrap;
+                margin-top: 15px
+            }
+
+            .fraction-total {
+                font-weight: 700;
+                margin: 12px 0
+            }
+
+            .chip {
+                display: inline-block;
+                background: #f1e5e9;
+                color: var(--primary-dark);
+                padding: 4px 9px;
+                border-radius: 20px;
+                font-size: .85rem
+            }
+
+            #message {
+                min-height: 1.5em
+            }
+
+            #backdrop {
+                display: none;
+                position: fixed;
+                inset: 0;
+                background: #17151a66;
+                z-index: 4
+            }
+
+            #backdrop.show {
+                display: block
+            }
+
+            @media(max-width: 720px) {
+                .shell {
+                    grid-template-columns:95px 1fr
+                }
+
+                aside#thumbs {
+                    padding: 5px
+                }
+
+                .viewer {
+                    height: 45vh
+                }
+
+                .grid {
+                    grid-template-columns: 1fr
+                }
+
+                header {
+                    padding: 10px
+                }
+
+                header h1 {
+                    font-size: 1.1rem
+                }
+
+                .logos img {
+                    height: 36px
+                }
+
+                footer {
+                    padding: 12px
+                }
+            }
         </style>
-
-        <!-- EXIF -->
-        <script src="/static/exif-js.js"></script>
-        <script src="https://cdn.jsdelivr.net/npm/exif-js"></script>
-
-        <script>
-        let files = [];
-        let index = 0;
-        let directoryHandle = null;
-        let currentObjectURL = null || "";
-        let captureTimes = {};
-
-        /* ===== CREATE SPACE FOR FORMS =====*/
-        function rightSideBar(){
-            const rightSidebar=document.getElementById()
-        }
-
-        /* ===== OPEN FOLDER ===== */
-        async function openFolder() {
-            directoryHandle = await window.showDirectoryPicker();
-
-            localStorage.setItem("folderAccess", "granted"); // flag
-
-            files = [];
-
-            for await (const entry of directoryHandle.values()) {
-                if (entry.kind === "file" && entry.name.match(/\.(jpg|jpeg|png)$/i)) {
-                    const file = await entry.getFile();
-                    files.push(file);
-                }
-            }
-
-            showThumbnails();
-            index = 0;
-            showImage();
-        }
-
-        /* ===== LOAD PREVIOUS FOLDER ===== */
-        async function tryRestoreFolder() {
-            if (localStorage.getItem("folderAccess")) {
-                // user must still re-confirm access — browser restriction
-                console.log("Folder access previously granted");
-            }
-        }
-
-        function showThumbnails() {
-            const sidebar = document.getElementById("sidebar");
-            sidebar.innerHTML = "";
-
-            files.forEach((file, i) => {
-                const img = document.createElement("img");
-                img.src = URL.createObjectURL(file);
-                img.className = "thumbnail";
-
-                img.onclick = () => {
-                    index = i;
-                    showImage();
-                };
-
-                sidebar.appendChild(img);
-            });
-        }
-
-        /* ===== SHOW IMAGE ===== */
-        function showImage() {
-            if (files.length === 0) return;
-
-            const file = files[index];
-            const img = document.getElementById("mainImage");
-
-            const newURL = URL.createObjectURL(file);
-
-            img.onload = () => {
-                if (currentObjectURL) {
-                    URL.revokeObjectURL(currentObjectURL);
-                }
-                currentObjectURL = newURL;
-
-                // ✅ UPDATE SAMPLE FORM AUTOMATICALLY
-                loadSample();
-            };
-
-            img.src = newURL;
-        }
-
-
-
-        /* ===== NAVIGATION ===== */
-        function next() {
-            index = (index + 1) % files.length;
-            showImage();
-        }
-
-        function prev() {
-            index = (index - 1 + files.length) % files.length;
-            showImage();
-        }
-
-        /* ===== FORM ===== */
-        function toggleForm() {
-            const form = document.getElementById("form");
-            form.style.display = (form.style.display === "none") ? "block" : "none";
-        }
-
-        tryRestoreFolder();
-
-        /*===== RIGHT SIDEBAR =====*/
-        
-        const forms = {
-        
-            /*Here goes the configuration of the project as Dataset*/
-            form1: `
-            <div id="Dataset">
-                <h2>Project Configuration</h2>
-
-                <label>
-                    Project Name:
-                    <input type="text" name="ProjectName">
-                </label>
-
-                <label>
-                    Material Type:
-                    <input list="Types" name="MaterialType">
-                    <datalist id="Types">
-                        <option value="Fusch"></option>
-                        <option value="Sand"></option>
-                        <option value="Kies"></option>
-                        <option value="Misch"></option>
-                    </datalist>
-                </label>
-
-                <label>
-                    Created:
-                    <input type="date" name="Created">
-                </label>
-
-                <label>
-                    Description:
-                    <input type="text" name="Description">
-                </label>
-
-                <button onclick="sendBackEnd('Dataset')">Save</button>
-            </div>
-            `,
-        
-            //*This is the form to add or modify the camera/setup information -->*/
-            form2: `
-            <div id="CameraInfo" title="Camera Info">
-
-                <h2>Camera Characteristics</h2>
-
-                <label>
-                    Manufacturer:
-                    <input type="text" name="Manufacturer" placeholder="Fujifilm">
-                </label>
-                
-                <label>
-                    Camera Model:
-                    <input type="text" name="CameraModel" placeholder="GFX 100 II EU">
-                </label>
-
-                <label>
-                    ISO:
-                    <input list="ISOlist" name="ISO">
-                </label>
-
-                <datalist id="ISOlist">
-                    <option value="80"></option>
-                    <option value="100"></option>
-                    <option value="200"></option>
-                    <option value="400"></option>
-                    <option value="800"></option>
-                    <option value="1600"></option>
-                    <option value="3200"></option>
-                    <option value="6400"></option>
-                    <option value="12800"></option>
-                </datalist>
-
-                <label>
-                    Focus:
-                    <input type="text" name="Focus">
-                </label>
-
-                <label>
-                    Exposure Time:
-                    <input list="ExposureList" name="ExposureTime">
-                </label>
-
-                <datalist id="ExposureList">
-                    <option value="1 Second"></option>
-                    <option value="2 Seconds"></option>
-                    <option value="4 Seconds"></option>
-                    <option value="8 Seconds"></option>
-                    <option value="15 Seconds"></option>
-                    <option value="30 Seconds"></option>
-                    <option value="60 Seconds"></option>
-                </datalist>
-
-                <label>
-                    Flash Mode:
-                    <input type="text" name="FlashMode">
-                </label>
-
-                <label>
-                    Focal Length:
-                    <input type="number" name="FocalLength">
-                </label>
-
-                <label>
-                    Objective:
-                    <input type="text" name="Objective" placeholder="Fujifilm GF 120/4.0">
-                </label>
-
-                <label>
-                    Extension:
-                    <input type="text" name="Extension" placeholder="MCEX-45G WR">
-                </label>
-
-                <button id="save" onclick="sendBackEnd('CameraInfo')">Save</button>
-
-            </div>
-            `,
-            
-            /* here goes the material type form*/
-            form3: `
-
-            <div id="MaterialType" title="Material Type">
-
-            <h2>Material Type</h2>
-
-            <label>
-                Fraction 0.063 mm [%]:
-                <input type="number" step="0.01" name="mm0063" placeholder="0.00">
-            </label>
-
-            <label>
-                Fraction 0.125 mm [%]:
-                <input type="number" step="0.01" name="mm0125" placeholder="0.00">
-            </label>
-
-            <label>
-                Fraction 0.250 mm [%]:
-                <input type="number" step="0.01" name="mm0250" placeholder="0.00">
-            </label>
-
-            <label>
-                Fraction 0.400 mm [%]:
-                <input type="number" step="0.01" name="mm0400" placeholder="0.00">
-            </label>
-
-            <label>
-                Fraction 0.500 mm [%]:
-                <input type="number" step="0.01" name="mm0500" placeholder="0.00">
-            </label>
-
-            <label>
-                Fraction 1.000 mm [%]:
-                <input type="number" step="0.01" name="mm1000" placeholder="0.00">
-            </label>
-
-            <label>
-                Fraction 2.000 mm [%]:
-                <input type="number" step="0.01" name="mm2000" placeholder="0.00">
-            </label>
-
-            <label>
-                Fraction 4.000 mm [%]:
-                <input type="number" step="0.01" name="mm4000" placeholder="0.00">
-            </label>
-
-            <label>
-                Fraction 6.000 mm [%]:
-                <input type="number" step="0.01" name="mm6000" placeholder="0.00">
-            </label>
-
-            <label>
-                Fraction 8.000 mm [%]:
-                <input type="number" step="0.01" name="mm8000" placeholder="0.00">
-            </label>
-
-            <label>
-                Fraction 16.00 mm [%]:
-                <input type="number" step="0.01" name="mm1600" placeholder="0.00">
-            </label>
-
-            <label>
-                Fraction 32.00 mm [%]:
-                <input type="number" step="0.01" name="mm3200" placeholder="0.00">
-            </label>
-
-            <button id="save" onclick="sendBackEnd('MaterialType')">Save</button>
-
-            </div>
-            `,
-
-            /*<!-- This form is to see the name and location of the files -->*/
-            form4:`
-            
-            <h2>Sample Dataset</h2>
-
-            <div id="Sample" title="Sample">
-
-                <label>
-                    Status:
-                    <input type="text" name="Status" readonly>
-                </label>
-
-                <label>
-                    Label:
-                    <input type="text" name="Label" readonly>
-                </label>
-
-                <label>
-                    File Path:
-                    <input type="text" name="FilePath" readonly>
-                </label>
-
-                <label>
-                    Capture Time:
-                    <input type="datetime-local" name="CaptureTime" readonly>
-                </label>
-
-                <button id="save" onclick="sendBackEnd('Sample')">Save</button>
-
-            </div>
-
-            `
-        };
-
-        
-        // Open sidebar with selected form
-        function openForm(formName) {
-            const sidebar = document.getElementById("rightSidebar");
-            const container = document.getElementById("formContainer");
-
-            container.innerHTML = forms[formName] || "<p>Form not found</p>";
-            sidebar.classList.add("open");
-
-            // Loads data ONLY for dataset form
-            if (formName === "form1") {
-                setTimeout(loadLatestDataset, 50); // small delay so DOM is ready
-            }
-
-            // loads the information of the last row from the CameraInfo table
-            else if (formName==='form2'){
-                setTimeout(loadCameraInfo,50);
-            }
-
-            // loads the information of the last row from the MaterialType table
-            else if (formName=="form3"){
-                setTimeout(loadMaterialType,50)
-            }
-
-            // loads the information of the last row from the Sample table
-            else if (formName==="form4"){
-                setTimeout(loadSample,50)
-            }
-
-        }
-
-        // Save button action (you can extend logic here)
-        function saveForm() {
-            console.log("Form saved!");
-        
-        // Add your form data handling here
-
-        closeSidebar();
-        }
-
-        // Close sidebar
-        function closeSidebar() {
-            document.getElementById("rightSidebar").classList.remove("open");
-        }
-        
-        // Reads form dataset/project configuration
-        function getDatasetProjectConfiguration() {
-            const form = document.getElementById("Dataset");
-
-            console.log("FORM:",form)
-
-            if (!form){
-                
-                console.error("Dataset form NOT found!");
-                return null;
-
-            }
-
-            const data= {
-                ProjectName: form.querySelector('[name="ProjectName"]').value,
-                MaterialType: form.querySelector('[name="MaterialType"]').value,
-                Created: form.querySelector('[name="Created"]').value,
-                Description: form.querySelector('[name="Description"]').value
-            };
-
-            console.log("Extracted data:", data);
-
-            return data;
-        }
-
-        // reads from from camera characteristics
-        function getCameraInfo() {
-            
-            const form = document.getElementById("CameraInfo");
-
-            console.log("FORM:",form)
-
-            if (!form){
-                
-                console.error("Dataset form NOT found!");
-                return null;
-
-            }
-
-            const data = {
-                Manufacturer: form.querySelector('[name="Manufacturer"]').value,
-                CameraModel: form.querySelector('[name="CameraModel"]').value,
-                ISO:form.querySelector('[name="ISO"]').value,
-                Focus: form.querySelector('[name="Focus"]').value,
-                ExposureTime: form.querySelector('[name="ExposureTime"]').value,
-                FlashMode: form.querySelector('[name="FlashMode"]').value,
-                FocalLength: form.querySelector('[name="FocalLength"]').value,
-                Objective: form.querySelector('[name="Objective"]').value,
-                Extension: form.querySelector('[name="Extension"]').value
-            };
-
-            console.log("Extracted data:", data);
-
-            return data;
-        }
-
-        // reads from form Material Type
-        function getMaterialType() {
-            
-            const form = document.getElementById("MaterialType");
-
-            console.log("FORM:",form)
-
-            if (!form){
-                
-                console.error("Dataset form NOT found!");
-                return null;
-
-            }
-
-            const data = {
-                mm0063: form.querySelector('[name="mm0063"]').value,
-                mm0125: form.querySelector('[name="mm0125"]').value,
-                mm0250: form.querySelector('[name="mm0250"]').value,
-                mm0400: form.querySelector('[name="mm0400"]').value,
-                mm0500: form.querySelector('[name="mm0500"]').value,
-                mm1000: form.querySelector('[name="mm1000"]').value,
-                mm2000: form.querySelector('[name="mm2000"]').value,
-                mm4000: form.querySelector('[name="mm4000"]').value,
-                mm8000: form.querySelector('[name="mm8000"]').value,
-                mm1600: form.querySelector('[name="mm1600"]').value,
-                mm3200: form.querySelector('[name="mm3200"]').value
-            };
-
-
-            console.log("Extracted data:", data);
-
-            return data;
-        }
-        
-        // gets the CaptureTime of the image
-        function getCaptureTime(file) {
-            return new Promise((resolve, reject) => {
-                EXIF.getData(file, function () {
-                    const date = EXIF.getTag(this, "DateTimeOriginal");
-
-                    if (!date) {
-                        resolve(null);
-                        return;
-                    }
-
-                    // format: "2025:06:25 12:30:00"
-                    const formatted = date.replace(/:/g, "-", 2);
-
-                    resolve(formatted);
-                });
-            });
-        }
-        
-
-        // reads from Sample form
-        async function getSample() {
-
-            const form = document.getElementById("Sample");
-            if (!form) return null;
-
-            const clientDataset = {
-                Label: form.querySelector('[name="Label"]')?.value || "",
-                FilePath: form.querySelector('[name="FilePath"]')?.value || "",
-                CaptureTime: form.querySelector('[name="CaptureTime"]')?.value || ""
-            };
-
-            return {
-                clientDataset
-            };
-        }
-        
-        // Sends data to backend
-        async function sendBackEnd(formType, action = "add") {
-            try {
-                let clientDataset;
-                let payload;
-                let whereToFetch;
-
-                if (formType === "Dataset") {
-                    clientDataset = getDatasetProjectConfiguration();
-                    whereToFetch = "http://localhost:5000/dataset";
-
-                    payload = {
-                        action: action,
-                        clientDataset: clientDataset
-                    };
-                } 
-                
-                else if (formType === "CameraInfo") {
-                    clientDataset = getCameraInfo();
-                    whereToFetch = "http://localhost:5000/camera-info";
-
-                    payload = {
-                        action: action,
-                        clientDataset: clientDataset
-                    };
-                }
-
-                else if (formType === "MaterialType") {
-                    clientDataset = getMaterialType();
-                    whereToFetch = "http://localhost:5000/material-type";
-
-                    payload = {
-                        action: action,
-                        clientDataset: clientDataset
-                    };
-                }
-                
-                else if (formType === "Sample") {
-
-                    const file = files[index];
-
-                    if (!file) {
-                        alert("No file selected");
-                        return;
-                    }
-
-                    // -----------------------------
-                    // ✅ Extract CaptureTime (optional)
-                    // -----------------------------
-                    function getCaptureTime(file) {
-                        return new Promise((resolve) => {
-                            EXIF.getData(file, function () {
-                                const date = EXIF.getTag(this, "DateTimeOriginal");
-
-                                if (date) {
-                                    // ✅ EXIF exists → use it
-                                    const formatted = date.replace(/:/g, "-", 2);
-                                    resolve(formatted);
-
-                                } else {
-                                    // ✅ fallback → file timestamp (stable)
-                                    const fallback = new Date(file.lastModified)
-                                        .toISOString()
-                                        .slice(0, 19)
-                                        .replace("T", " ");
-
-                                    resolve(fallback);
-                                }
-                            });
-                        });
-                    }
-
-
-                    const captureTime = await getCaptureTime(file);
-
-                    // -----------------------------
-                    // ✅ Build clientDataset (ONLY CaptureTime)
-                    // -----------------------------
-                    const clientDataset = {
-                        CaptureTime: captureTime
-                    };
-
-                    // -----------------------------
-                    // ✅ FormData
-                    // -----------------------------
-                    const formData = new FormData();
-
-                    formData.append("file", file);
-                    formData.append("clientDataset", JSON.stringify(clientDataset));
-                    formData.append("action", "add");
-
-                    // -----------------------------
-                    // ✅ Upload with progress
-                    // -----------------------------
-                    const xhr = new XMLHttpRequest();
-
-                    xhr.open("POST", "http://localhost:5000/sample", true);
-
-                    const progressBar = document.getElementById("uploadProgress");
-                    const progressText = document.getElementById("progressText");
-
-                    xhr.upload.onprogress = function (e) {
-                        if (e.lengthComputable) {
-                            const percent = Math.round((e.loaded / e.total) * 100);
-
-                            const uploadedMB = (e.loaded / 1024 / 1024).toFixed(1);
-                            const totalMB = (e.total / 1024 / 1024).toFixed(1);
-
-                            progressBar.value = percent;
-                            progressText.textContent = `${percent}% (${uploadedMB}/${totalMB} MB)`;
-                        }
-                    };
-
-                    xhr.onload = function () {
-                        if (xhr.status === 200) {
-
-                            console.log("✅ Upload complete:", xhr.responseText);
-                            progressText.textContent = "Upload complete ✅";
-                            
-                            // 🔥 refresh status immediately
-                            loadSample();   
-
-                            // ✅ Clear file from frontend memory
-                            document.getElementById("fileInput").value = "";
-                            files = [];
-
-                        } else {
-                            console.error("❌ Upload failed:", xhr.responseText);
-                            progressText.textContent = "Error ❌";
-                        }
-                    };
-
-                    xhr.onerror = function () {
-                        console.error("❌ Network error");
-                        progressText.textContent = "Network error ❌";
-                    };
-
-                    progressBar.value = 0;
-                    progressText.textContent = "0%";
-
-                    xhr.send(formData);
-                }
-
-                else {
-                    console.error("Unknown form type");
-                    return;
-                }
-
-                // ✅ Common validation (skip for Sample because already handled)
-                if (formType !== "Sample" && !clientDataset) {
-                    console.error("clientDataset is NULL → not sending");
-                    return;
-                }
-
-                const response = await fetch(whereToFetch, {
-                    method: "POST",
-                    headers: {
-                        "Content-Type": "application/json"
-                    },
-                    body: JSON.stringify(payload)
-                });
-
-                const result = await response.json();
-
-                console.log("Server response:", result);
-
-                if (result.success) {
-                    console.log("✅ Success:", result.data);
-                    console.log("Last ID:", result.lastID);
-                } else {
-                    console.error("❌ Operation failed");
-                }
-
-                return result;
-
-            } catch (error) {
-                console.error("❌ Error:", error);
-            }
-        }
-
-        // gets the dataset dabase and loads it into the form
-        async function loadLatestDataset() {
-            try {
-                const response = await fetch("http://localhost:5000/dataset/latest");
-                const data = await response.json();
-
-                console.log("Loaded dataset:", data);
-
-                if (!data) return;
-
-                const form = document.getElementById("Dataset");
-
-                if (!form) return;
-
-                form.querySelector('[name="ProjectName"]').value = data.ProjectName || "";
-                form.querySelector('[name="MaterialType"]').value = data.MaterialType || "";
-                form.querySelector('[name="Created"]').value = data.Created || "";
-                form.querySelector('[name="Description"]').value = data.Description || "";
-
-            } catch (error) {
-                console.error("Error loading dataset:", error);
-            }
-        }
-
-        // gets the CameraInfo dataset from the database and shows the latest row
-        async function loadCameraInfo() {
-            try {
-                const response = await fetch("http://localhost:5000/camera-info/latest");
-                const data = await response.json();
-
-                console.log("Loaded CameraInfo:", data);
-
-                if (!data) return;
-
-                const form = document.getElementById("CameraInfo");
-
-                if (!form) return;
-
-                
-                form.querySelector('[name="Manufacturer"]').value = data.Manufacturer || "";
-                form.querySelector('[name="CameraModel"]').value = data.CameraModel || "";
-                form.querySelector('[name="ISO"]').value= data.ISO ||"";
-                form.querySelector('[name="Focus"]').value = data.Focus || "";
-                form.querySelector('[name="ExposureTime"]').value = data.ExposureTime || "";
-                form.querySelector('[name="FlashMode"]').value = data.FlashMode || "";
-                form.querySelector('[name="FocalLength"]').value = data.FocalLength || "";
-                form.querySelector('[name="Objective"]').value = data.Objective || "";
-                form.querySelector('[name="Extension"]').value = data.Extension || "";
-
-            } catch (error) {
-                console.error("Error loading dataset:", error);
-            }
-        }
-
-        // gets the MaterialType dataset from the database and shows the latest row
-        async function loadMaterialType() {
-            try {
-                const response = await fetch("http://localhost:5000/material-type/latest");
-                const data = await response.json();
-
-                console.log("Loaded MaterialType:", data);
-
-                if (!data) return;
-
-                const form = document.getElementById("MaterialType");
-                if (!form) return;
-
-                form.querySelector('[name="mm0063"]').value = data.mm0063 || "";
-                form.querySelector('[name="mm0125"]').value = data.mm0125 || "";
-                form.querySelector('[name="mm0250"]').value = data.mm0250 || "";
-                form.querySelector('[name="mm0400"]').value = data.mm0400 || "";
-                form.querySelector('[name="mm0500"]').value = data.mm0500 || "";
-                form.querySelector('[name="mm1000"]').value = data.mm1000 || "";
-                form.querySelector('[name="mm2000"]').value = data.mm2000 || "";
-                form.querySelector('[name="mm4000"]').value = data.mm4000 || "";
-                form.querySelector('[name="mm8000"]').value = data.mm8000 || "";
-                form.querySelector('[name="mm1600"]').value = data.mm1600 || "";
-                form.querySelector('[name="mm3200"]').value = data.mm3200 || "";
-
-            } catch (error) {
-                console.error("Error loading MaterialType dataset:", error);
-            }
-        }
-
-        // gets the Sample table information from the database and shows the last row
-        async function loadSample() {
-
-            if (files.length === 0) return;
-
-            const file = files[index];
-
-            // ✅ Get capture time (same logic as upload)
-            const captureTime = await (async () => {
-                return new Promise((resolve) => {
-                    EXIF.getData(file, function () {
-                        const date = EXIF.getTag(this, "DateTimeOriginal");
-
-                        if (date) {
-                            resolve(date.replace(/:/g, "-", 2));
-                        } else {
-                            resolve(
-                                new Date(file.lastModified)
-                                    .toISOString()
-                                    .slice(0, 19)
-                                    .replace("T", " ")
-                            );
-                        }
-                    });
-                });
-            })();
-
-            const form = document.getElementById("Sample");
-            if (!form) return;
-
-            // ✅ Always fill capture time
-            let formatted = new Date(captureTime).toISOString().slice(0,16);
-            form.querySelector('[name="CaptureTime"]').value = formatted;
-
-            try {
-                // ✅ Ask backend if exists
-                const response = await fetch(
-                    `http://localhost:5000/sample/by-capture-time?captureTime=${encodeURIComponent(captureTime)}`
-                );
-
-                const result = await response.json();
-
-                if (result.exists) {
-
-                    const data = result.data;
-
-                    form.querySelector('[name="Status"]').value = "✅ Already uploaded";
-                    form.querySelector('[name="Label"]').value = data.Label || "";
-                    form.querySelector('[name="FilePath"]').value = data.FilePath || "";
-
-                } else {
-
-                    form.querySelector('[name="Status"]').value = "⚠️ Not uploaded yet";
-                    form.querySelector('[name="Label"]').value = "";
-                    form.querySelector('[name="FilePath"]').value = "";
-
-                }
-
-            } catch (err) {
-                console.error("Error loading sample:", err);
-            }
-        }
-
-        // function to fill CameraInfo Form
-        function fillCameraForm(data) {
-            const form = document.getElementById("CameraInfo");
-            if (!form) return;
-
-            if (data.Manufacturer)
-                form.querySelector('[name="Manufacturer"]').value = data.Manufacturer;
-
-            if (data.CameraModel)
-                form.querySelector('[name="CameraModel"]').value = data.CameraModel;
-
-            if (data.ISO)
-                form.querySelector('[name="ISO"]').value = data.ISO;
-
-            if (data.ExposureTime)
-                form.querySelector('[name="ExposureTime"]').value = data.ExposureTime;
-
-            if (data.FlashMode)
-                form.querySelector('[name="FlashMode"]').value = data.FlashMode;
-
-            if (data.FocalLength)
-                form.querySelector('[name="FocalLength"]').value = data.FocalLength;
-        }
-
-
-        // function to fill Sample form
-        
-        function fillSampleForm(data) {
-            const form = document.getElementById("Sample");
-            if (!form) return;
-
-            if (data.FilePath)
-                form.querySelector('[name="FilePath"]').value = data.FilePath;
-
-            if (data.CaptureTime) {
-                let date = new Date(data.CaptureTime);
-                let formatted = date.toISOString().slice(0,16);
-                form.querySelector('[name="CaptureTime"]').value = formatted;
-            }
-        }
-
-
-        // function to extract foto parameters from the image in display
-        function extractExifToForm() {
-            if (files.length === 0) return;
-
-            const file = files[index];
-            const img = document.getElementById("mainImage");
-
-            EXIF.getData(img, function () {
-
-                const exif = EXIF.getAllTags(this);
-
-                console.log("EXIF DATA:", exif);
-
-                // Map EXIF → your form fields
-                fillCameraForm({
-                    Manufacturer: exif.Make,
-                    CameraModel: exif.Model,
-                    ISO: exif.ISOSpeedRatings,
-                    ExposureTime: exif.ExposureTime,
-                    FlashMode: exif.Flash,
-                    FocalLength: exif.FocalLength ? exif.FocalLength.numerator / exif.FocalLength.denominator : "",
-                });
-
-                // File-related metadata (NOT EXIF)
-                fillSampleForm({
-                    FilePath: file.name,
-                    CaptureTime: exif.DateTimeOriginal || file.lastModified
-                });
-
-            });
-        }
-
-        </script>
-
+        <script src="/static/exif-js.js" defer></script>
     </head>
-
     <body>
-
-        <div id="app">
-            <!-- LEFT SIDEBAR -->
-            <div id="sidebar">
-
+        <header>
+            <div class="logos">
+                <img src="/static/Geotechnical Department.png" alt="Geotechnical Department">
             </div>
-
-            <!-- MAIN -->
-            <div id="main">
-
-                <header>
-                    <img src="../static/Geotechnical Department.png">
-
-                    <h1>Bildanmerkung</h1>
-
-                    <img src="../static/Uni-Logo.jpeg">
-                    
-                </header>
-
-                <div id="viewer"> 
-                    <img id="mainImage">
-                </div>
-
-                <div id="controls">
-                    <button onclick="openFolder()">Open Folder</button>
-                    <button onclick="prev()">◀</button>
-                    <button onclick="next()">▶</button>
-                    <!-- <button onclick="toggleForm()">Annotate</button> -->
-                    
-                    <!-- to call dataset form -->
-                    <button onclick="openForm('form1')">Project Configuration</button>
-
-                    <!-- to call Camera Charachteristics form -->
-                    <button onclick="openForm('form2')">Camara Characteristics</button>
-
-                    <!--to call material type form-->
-                    <button onclick="openForm('form3')">Add Material Fractions</button>
-
-                    <!--to call the content of the table Sample-->
-                    <button onclick="openForm('form4')">Label and Location</button>
-
-                </div>
-
-                    <div style="margin:10px;">
-                    <progress id="uploadProgress" value="0" max="100" style="width:100%;"></progress>
-                    <span id="progressText">0%</span>
-                </div>
+            <div>
+                <h1>PSD | Image annotation</h1>
+                <p>Experimental mixtures, photographs and CamSizer measurements</p>
             </div>
-
-            <!--RIGHT SIDEBAR-->
-            <div id="rightSidebar" class="sidebar">
-
-                <div class="sidebar-content">
-
-                    <span class="close-btn" onclick="closeSidebar()">×</span>
-
-                    <div id="formContainer"></div>
-
-                </div>
+            <div class="logos">
+                <img src="/static/Uni-Logo.jpeg" alt="University logo">
             </div>
-
+        </header>
+        <div class="shell">
+            <aside id="thumbs" aria-label="Photograph thumbnails"></aside>
+            <main>
+                <div class="toolbar">
+                    <button type="button" id="openFolder">Open photographs</button>
+                    <button type="button" id="previous" class="secondary">Previous</button>
+                    <button type="button" id="next" class="secondary">Next</button>
+                    <button type="button" data-panel="dataset">Project</button>
+                    <button type="button" data-panel="mixture">Prepared mixture</button>
+                    <button type="button" data-panel="camera">Camera</button>
+                    <button type="button" data-panel="material">PSD fractions</button>
+                    <button type="button" data-panel="sample">Photograph</button>
+                    <button type="button" data-panel="camsizer">CamSizer</button>
+                </div>
+                <div class="viewer">
+                    <span id="placeholder" class="placeholder">Open a folder of JPEG photographs to begin.</span>
+                    <img id="mainImage" alt="Selected experimental photograph" hidden>
+                </div>
+                <section class="status" aria-live="polite">
+                    <p>
+                        <strong>Selected image:</strong>
+                        <span id="imageName">None</span>
+                    </p>
+                    <p>
+                        <strong>Capture time:</strong>
+                        <span id="captureTime">Not available</span>
+                    </p>
+                    <p>
+                        <strong>Registration:</strong>
+                        <span id="sampleStatus">Not checked</span>
+                    </p>
+                    <progress class="progress" id="uploadProgress" value="0" max="100"></progress>
+                    <p id="message"></p>
+                </section>
+            </main>
         </div>
-
-        <footer id="footer">
+        <div id="backdrop"></div>
+        <section class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle">
+            <div class="drawer-header">
+                <h2 id="drawerTitle">Details</h2>
+                <button type="button" class="secondary" id="closeDrawer" aria-label="Close panel">Close</button>
+            </div>
+            <div class="drawer-content" id="panelContent"></div>
+        </section>
+        <footer>
             <div class="footer-left">
-                <strong>Betreuer</strong><br>
+                <strong>Betreuer</strong>
+                <br>
                 Sascha Henke<br>
-                Univ.-Prof. Dr.–Ing. habil <br>
-                📧 sascha.henke@hsu-hh.de <br>
-                📞 +49406541-3351
-            </div>
+                Univ.-Prof. Dr.–Ing. habil<br>
+                📧 sascha.henke@hsu-hh.de<br>📞 +49406541-3351
 
-            <div class="footer-center">
-                Computer Vision Projekt
             </div>
-
+            <div class="center">Computer Vision Projekt</div>
             <div class="footer-right">
-                <strong>Wissenschaftlicher Mitarbeiter</strong><br>
+                <strong>Wissenschaftlicher Mitarbeiter</strong>
+                <br>
                 Jorge Enrique Caballero Castillo<br>
-                M.Sc.KI (Student), M.Sc. Geologie, B.Sc. Computerwissenschaft, B.Sc.Geoingenieurwesen  <br>
-                📧 caballej@hsu-hh.de <br>
-                📞 +49406541-2927
+                M.Sc.KI (Student), M.Sc. Geologie, B.Sc. Computerwissenschaft, B.Sc.Geoingenieurwesen<br>
+                📧 caballej@hsu-hh.de<br>📞 +49406541-2927
+
             </div>
         </footer>
-
-
-    </body>    
-    
-    
+        <script>
+            ( () => {
+                'use strict';
+                const $ = id => document.getElementById(id);
+                const state = {
+                    files: [],
+                    index: 0,
+                    objectUrl: null,
+                    thumbUrls: [],
+                    selected: {
+                        DatasetID: null,
+                        PreparedSampleID: null,
+                        CameraInfoID: null,
+                        MaterialTypeID: null
+                    },
+                    captureTime: null
+                };
+                const api = async (url, options={}) => {
+                    const response = await fetch(url, options);
+                    const result = await response.json().catch( () => ({}));
+                    if (!response.ok || result.success === false)
+                        throw new Error(typeof result.detail === 'string' ? result.detail : JSON.stringify(result.detail || result.message || `HTTP ${response.status}`));
+                    return result;
+                }
+                ;
+                const sendJson = (url, clientDataset, action='add') => api(url, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        clientDataset,
+                        action
+                    })
+                });
+                const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, c => ({
+                    '&': '&amp;',
+                    '<': '&lt;',
+                    '>': '&gt;',
+                    '"': '&quot;',
+                    "'": '&#39;'
+                }[c]));
+                const field = (name, label, type='text', value='', extra='') => `<div class="field"><label for="f_${name}">${escapeHtml(label)}</label><input id="f_${name}" name="${name}" type="${type}" value="${escapeHtml(value)}" ${extra}></div>`;
+                const status = (text, error=false) => {
+                    $('message').textContent = text;
+                    $('message').className = error ? 'error' : 'good';
+                }
+                ;
+                function showPanel(name) {
+                    const titles = {
+                        dataset: 'Project configuration',
+                        mixture: 'Prepared soil mixture',
+                        camera: 'Camera characteristics',
+                        material: 'Nominal PSD fractions',
+                        sample: 'Photograph registration',
+                        camsizer: 'CamSizer measurements'
+                    };
+                    $('drawerTitle').textContent = titles[name];
+                    $('panelContent').innerHTML = panel(name);
+                    $('drawer').classList.add('open');
+                    $('backdrop').classList.add('show');
+                    $('panelContent').querySelector('form')?.addEventListener('submit', event => submitPanel(event, name));
+                    if (name === 'material')
+                        $('panelContent').querySelectorAll('input[type=number]').forEach(x => x.addEventListener('input', updateTotal));
+                    if (name === 'camsizer')
+                        $('camFiles').addEventListener('change', updateCamFiles);
+                }
+                function closePanel() {
+                    $('drawer').classList.remove('open');
+                    $('backdrop').classList.remove('show');
+                }
+                function panel(name) {
+                    if (name === 'dataset')
+                        return `<form>${field('ProjectName', 'Project name', 'text', '', 'required')}<div class="field"><label for="f_MaterialType">Material category</label><select id="f_MaterialType" name="MaterialType"><option value="sand">Sand</option><option value="kies">Gravel</option><option value="mix">Mixed</option></select></div>${field('Created', 'Created', 'date', new Date().toISOString().slice(0, 10))}${field('Description', 'Description', 'text', 'PSD study', 'required')}<button type="submit">Save project</button></form><p class="hint">DatasetID is saved after registration. Select the appropriate physical mixture before uploading a photograph.</p>`;
+                    if (name === 'mixture')
+                        return `<form>${field('DatasetID', 'DatasetID', 'number', state.selected.DatasetID ?? '', 'required min="1" step="1"')}${field('SampleLabel', 'Mixture label', 'text', '', 'required pattern="[A-Za-z0-9_.-]+"')}${field('PreparationDate', 'Preparation date', 'date')}${field('Description', 'Preparation notes')}<button type="submit">Register prepared mixture</button></form><p class="hint">A prepared mixture is the physical unit shared by its photographs and CamSizer replicates.</p>`;
+                    if (name === 'camera')
+                        return `<form>${['Manufacturer', 'CameraModel', 'ISO', 'Focus', 'ExposureTime', 'FlashMode', 'FocalLength', 'Objective', 'Extension'].map(x => field(x, x.replace(/([a-z])([A-Z])/g, '$1 $2'), x === 'FocalLength' ? 'number' : 'text', x === 'Manufacturer' ? 'Fujifilm' : x === 'CameraModel' ? 'GFX 100 II' : '', x === 'FocalLength' ? 'required step="any" min="0"' : 'required')).join('')}<button type="submit">Save camera configuration</button></form>`;
+                    if (name === 'material') {
+                        const labels = [['mm0063', '0.063'], ['mm0125', '0.125'], ['mm0250', '0.250'], ['mm0400', '0.400'], ['mm0500', '0.500'], ['mm1000', '1.000'], ['mm2000', '2.000'], ['mm4000', '4.000'], ['mm8000', '8.000'], ['mm1600', '16.000'], ['mm3200', '32.000']];
+                        return `<form><div class="hint">The current CNN workflow supports the six sand fractions. The 6 mm field has been removed because it is absent from the current database schema. Leave non-applicable fractions empty.</div><div class="grid">${labels.map( ([k,v]) => field(k, `${v} mm [%]`, 'number', '', 'min="0" max="100" step="0.01"')).join('')}</div><div id="total" class="fraction-total">Sum: 0%</div><button type="submit">Save PSD fractions</button></form>`;
+                    }
+                    if (name === 'sample')
+                        return `<form>${field('DatasetID', 'DatasetID', 'number', state.selected.DatasetID ?? '', 'required min="1"')}${field('PreparedSampleID', 'PreparedSampleID', 'number', state.selected.PreparedSampleID ?? '', 'required min="1"')}${field('CameraInfoID', 'CameraInfoID', 'number', state.selected.CameraInfoID ?? '', 'required min="1"')}${field('MaterialTypeID', 'MaterialTypeID', 'number', state.selected.MaterialTypeID ?? '', 'required min="1"')}${field('CaptureTime', 'Capture time', 'text', state.captureTime ?? '', 'required')}<p class="hint">The original JPEG is registered against the selected physical mixture. Its raw TFRecord is created before preprocessing starts.</p><button type="submit">Register selected photograph</button></form>`;
+                    if (name === 'camsizer')
+                        return `<form>${field('PreparedSampleID', 'PreparedSampleID', 'number', state.selected.PreparedSampleID ?? '', 'required min="1"')}${field('MeasurementType', 'Measurement basis / configuration', 'text', '', 'placeholder="e.g. volume-based p3/Q3"')}${field('MeasurementDate', 'Measurement date', 'date')}<div class="field"><label for="camFiles">CamSizer source files</label><input type="file" id="camFiles" name="files" multiple required accept=".csv,.txt,.xlsx,.xls,.xml,.zip"><small>Attach one or more original measurement files. Assign replicate numbers in the order shown below.</small></div><div id="camFileList"></div><button type="submit">Register CamSizer files</button></form><p class="hint">Files are registered as CamSizerMeasurement records. Parsing p3/Q3 distributions and computing variability require the actual CamSizer export format and are not performed here.</p>`;
+                    return '<p>Unknown panel.</p>';
+                }
+                function updateTotal() {
+                    const form = $('panelContent').querySelector('form');
+                    const values = [...form.querySelectorAll('input[type=number]')].map(i => i.value === '' ? 0 : Number(i.value));
+                    const total = values.reduce( (a, b) => a + b, 0);
+                    $('total').textContent = `Sum: ${total.toFixed(2)}%`;
+                    $('total').className = 'fraction-total ' + (Math.abs(total - 100) <= .1 ? 'good' : 'error');
+                }
+                function updateCamFiles() {
+                    const container = $('camFileList');
+                    container.replaceChildren();
+                    [...$('camFiles').files].forEach( (file, i) => {
+                        const div = document.createElement('div');
+                        div.className = 'field';
+                        const label = document.createElement('label');
+                        label.textContent = `Replicate number for ${file.name}`;
+                        const input = document.createElement('input');
+                        input.type = 'number';
+                        input.min = '1';
+                        input.step = '1';
+                        input.required = true;
+                        input.value = String(i + 1);
+                        input.dataset.replicate = String(i);
+                        div.append(label, input);
+                        container.append(div);
+                    }
+                    );
+                }
+                function readForm(form) {
+                    const result = {};
+                    for (const el of form.elements) {
+                        if (!el.name || el.type === 'file')
+                            continue;
+                        result[el.name] = el.value.trim();
+                    }
+                    return result;
+                }
+                async function submitPanel(event, name) {
+                    event.preventDefault();
+                    const form = event.currentTarget;
+                    const button = form.querySelector('button[type=submit]');
+                    button.disabled = true;
+                    try {
+                        if (name === 'camsizer') {
+                            const files = [...$('camFiles').files];
+                            if (!files.length)
+                                throw Error('Select CamSizer files');
+                            const replicates = [...$('camFileList').querySelectorAll('[data-replicate]')].map(x => Number(x.value));
+                            if (replicates.some(x => !Number.isInteger(x) || x <= 0) || new Set(replicates).size !== replicates.length)
+                                throw Error('Replicate numbers must be positive and unique');
+                            const data = new FormData();
+                            data.append('PreparedSampleID', form.elements.PreparedSampleID.value);
+                            data.append('MeasurementType', form.elements.MeasurementType.value);
+                            data.append('MeasurementDate', form.elements.MeasurementDate.value);
+                            files.forEach( (file, i) => {
+                                data.append('files', file);
+                                data.append('replicateNumbers', String(replicates[i]));
+                            }
+                            );
+                            const result = await api('/camsizer/measurements', {
+                                method: 'POST',
+                                body: data
+                            });
+                            status(`Registered ${result.records?.length ?? files.length} CamSizer measurements`);
+                            closePanel();
+                            return;
+                        }
+                        if (name === 'sample') {
+                            await uploadSample(readForm(form));
+                            return;
+                        }
+                        const data = readForm(form);
+                        if (name === 'camera')
+                            data.FocalLength = Number(data.FocalLength);
+                        if (name === 'material') {
+                            for (const key of Object.keys(data))
+                                data[key] = data[key] === '' ? null : Number(data[key]);
+                            const sum = Object.values(data).reduce( (a, v) => a + (v ?? 0), 0);
+                            if (Math.abs(sum - 100) > .1)
+                                throw Error('PSD fractions must sum to approximately 100%');
+                        }
+                        let result;
+                        if (name === 'mixture') {
+                            data.DatasetID = Number(data.DatasetID);
+                            result = await api('/prepared-samples', {
+                                method: 'POST',
+                                headers: {
+                                    'Content-Type': 'application/json'
+                                },
+                                body: JSON.stringify(data)
+                            });
+                            state.selected.PreparedSampleID = result.PreparedSampleID;
+                        } else {
+                            const endpoints = {
+                                dataset: '/dataset',
+                                camera: '/camera-info',
+                                material: '/material-type'
+                            };
+                            result = await sendJson(endpoints[name], data);
+                            const key = {
+                                dataset: 'DatasetID',
+                                camera: 'CameraInfoID',
+                                material: 'MaterialTypeID'
+                            }[name];
+                            state.selected[key] = result.lastID;
+                        }
+                        status(`${name} saved. Identifier: ${result.PreparedSampleID ?? result.lastID}`);
+                        closePanel();
+                    } catch (error) {
+                        status(error.message, true);
+                    } finally {
+                        button.disabled = false;
+                    }
+                }
+                async function uploadSample(data) {
+                    const file = state.files[state.index];
+                    if (!file)
+                        throw Error('Select a JPEG photograph');
+                    if (!/\.jpe?g$/i.test(file.name))
+                        throw Error('The current backend accepts JPEG photographs only');
+                    for (const key of ['DatasetID', 'PreparedSampleID', 'CameraInfoID', 'MaterialTypeID']) {
+                        data[key] = Number(data[key]);
+                        if (!Number.isInteger(data[key]) || data[key] <= 0)
+                            throw Error(`Invalid ${key}`);
+                    }
+                    if (!data.CaptureTime)
+                        throw Error('CaptureTime is required');
+                    const body = new FormData();
+                    body.append('file', file);
+                    body.append('action', 'add');
+                    body.append('clientDataset', JSON.stringify(data));
+                    const xhr = new XMLHttpRequest();
+                    xhr.open('POST', '/sample');
+                    xhr.upload.onprogress = e => {
+                        if (e.lengthComputable)
+                            $('uploadProgress').value = Math.round(e.loaded / e.total * 100);
+                    }
+                    ;
+                    xhr.onload = () => {
+                        let result = {};
+                        try {
+                            result = JSON.parse(xhr.responseText);
+                        } catch {}
+                        if (xhr.status >= 200 && xhr.status < 300) {
+                            status(`SampleID ${result.SampleID} registered; preprocessing ${result.preprocessingStatus}. Job ${result.ProcessingJobID ?? 'not available'}.`);
+                            $('sampleStatus').textContent = 'Registered';
+                            closePanel();
+                        } else {
+                            status(result.detail || `Upload failed (${xhr.status})`, true);
+                        }
+                    }
+                    ;
+                    xhr.onerror = () => status('Network error during upload', true);
+                    xhr.send(body);
+                }
+                async function capture(file) {
+                    return new Promise(resolve => {
+                        const fallback = new Date(file.lastModified).toISOString().slice(0, 19).replace('T', ' ');
+                        if (!window.EXIF) {
+                            resolve(fallback);
+                            return;
+                        }
+                        try {
+                            EXIF.getData(file, function() {
+                                const value = EXIF.getTag(this, 'DateTimeOriginal');
+                                resolve(value ? value.replace(/^(\d{4}):(\d{2}):(\d{2}) /, '$1-$2-$3 ') : fallback);
+                            });
+                        } catch {
+                            resolve(fallback);
+                        }
+                    }
+                    );
+                }
+                async function showImage() {
+                    const file = state.files[state.index];
+                    if (!file)
+                        return;
+                    if (state.objectUrl)
+                        URL.revokeObjectURL(state.objectUrl);
+                    state.objectUrl = URL.createObjectURL(file);
+                    $('mainImage').src = state.objectUrl;
+                    $('mainImage').hidden = false;
+                    $('placeholder').hidden = true;
+                    $('imageName').textContent = file.name;
+                    state.captureTime = await capture(file);
+                    $('captureTime').textContent = state.captureTime;
+                    $('sampleStatus').textContent = 'Not checked';
+                    [...$('thumbs').children].forEach( (img, i) => img.classList.toggle('selected', i === state.index));
+                    try {
+                        const result = await api(`/sample/by-capture-time?captureTime=${encodeURIComponent(state.captureTime)}`);
+                        $('sampleStatus').textContent = result.exists ? 'Possible existing capture (verify mixture)' : 'Not registered at this capture time';
+                    } catch {
+                        $('sampleStatus').textContent = 'Lookup unavailable';
+                    }
+                }
+                $('openFolder').addEventListener('click', async () => {
+                    try {
+                        const handle = await window.showDirectoryPicker();
+                        state.files = [];
+                        for await(const entry of handle.values())
+                            if (entry.kind === 'file' && /\.jpe?g$/i.test(entry.name))
+                                state.files.push(await entry.getFile());
+                        state.files.sort( (a, b) => a.name.localeCompare(b.name));
+                        state.thumbUrls.forEach(URL.revokeObjectURL);
+                        state.thumbUrls = [];
+                        $('thumbs').replaceChildren();
+                        state.files.forEach( (file, i) => {
+                            const img = document.createElement('img');
+                            const url = URL.createObjectURL(file);
+                            state.thumbUrls.push(url);
+                            img.src = url;
+                            img.alt = file.name;
+                            img.className = 'thumb';
+                            img.addEventListener('click', () => {
+                                state.index = i;
+                                showImage();
+                            }
+                            );
+                            $('thumbs').append(img);
+                        }
+                        );
+                        state.index = 0;
+                        await showImage();
+                    } catch (error) {
+                        if (error.name !== 'AbortError')
+                            status(error.message, true);
+                    }
+                }
+                );
+                $('previous').addEventListener('click', () => {
+                    if (state.files.length) {
+                        state.index = (state.index - 1 + state.files.length) % state.files.length;
+                        showImage();
+                    }
+                }
+                );
+                $('next').addEventListener('click', () => {
+                    if (state.files.length) {
+                        state.index = (state.index + 1) % state.files.length;
+                        showImage();
+                    }
+                }
+                );
+                document.querySelectorAll('[data-panel]').forEach(button => button.addEventListener('click', () => showPanel(button.dataset.panel)));
+                $('closeDrawer').addEventListener('click', closePanel);
+                $('backdrop').addEventListener('click', closePanel);
+                document.addEventListener('keydown', e => {
+                    if (e.key === 'Escape')
+                        closePanel();
+                }
+                );
+            }
+            )();
+        </script>
+    </body>
 </html>
-`

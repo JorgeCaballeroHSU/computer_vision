@@ -1,1053 +1,516 @@
-# ================================================================
-# Required libraries and project components
-# ================================================================
+"""Register PSD photographs and create traceable derived TFRecords.
 
-from app.Tools.ChangePath import ChangePath
-from app.Tools.Format import addDataType
+This module coordinates three operations:
+    dataBaseFill: register a photograph belonging to a PreparedSample.
+    PreprocessingImages: tile raw TFRecords and augment their tiles.
+    AugmentationImages: augment one registered preprocessing output.
+
+All new image tensors use RGB float32 in [0, 1]; reference PSD values remain
+percentages. Historical TFRecords are never rewritten or converted implicitly.
+Database IDs, not labels or filenames, establish experimental provenance.
+
+The SQLite transaction manager cannot atomically commit filesystem writes.
+New files are therefore written without overwriting existing files, and are
+removed if their corresponding database transaction fails. Process crashes
+can still leave orphan files, which must be audited before final experiments.
+
+The preprocessing worker is intentionally single-threaded per invocation.
+Only one dataset-level worker may run for a given DatasetID in this process.
+The returned Thread means STARTED, not COMPLETED. Job status persistence and
+cross-process coordination remain TODOs for the application integration.
+"""
+
+import hashlib
+import json
+import logging
+import os
+import tempfile
+import threading
+import uuid
+from pathlib import Path as FilePath
+
+import tensorflow as tf
+
+from app.Database.Database import Database
 from app.Files.Path import Path
-from app.Files.Label import LabelPreprocessing, LabelSample
-from app.Database.Tables.Tables import *
+from app.Files.Label import LabelPreprocessing, LabelTFRecording
+from app.Tools.Format import addDataType
 from app.Preprocessing.TFRecorder import TFRecorder
 from app.Preprocessing.Tailing import Tailing
 from app.Preprocessing.DataAugmentation import Flipping, ColorDistortion
-from app.Files.Label import LabelTFRecording
 
-import os
-from threading import Thread
-# ================================================================
-# TODO: REVIEW DATABASE, PREPROCESSING, AND AUGMENTATION PIPELINE
-# ================================================================
-#
-# Before finalizing the PSD training dataset, review:
-#
-# 1. DATABASE AND FILE CONSISTENCY (CRITICAL)
-#    Database operations and file writing are not atomic.
-#
-#    Verify that failures cannot leave incomplete files,
-#    orphaned database records, or broken relationships.
-#
-#    Review rollback behavior in dataBaseFill() and the
-#    preprocessing and augmentation functions.
-#
-# 2. DATABASE IDENTIFIER CONSISTENCY (HIGH PRIORITY)
-#    dataBaseFill() retrieves the latest CameraInfoID,
-#    DatasetID, and MaterialTypeID independently.
-#
-#    Verify that these identifiers correspond to the
-#    intended experimental sample and dataset.
-#
-#    Also initialize lastId before attempting insertion
-#    to avoid referencing an undefined variable.
-#
-# 3. DUPLICATE PREPROCESSING (HIGH PRIORITY)
-#    PreprocessingImages() currently retrieves all records
-#    from TFRecording without checking whether they have
-#    already been processed.
-#
-#    Verify that repeated execution does not generate
-#    duplicate tiles, files, or database records.
-#
-# 4. BACKGROUND THREAD MANAGEMENT (HIGH PRIORITY)
-#    Each extracted tile starts three augmentation threads.
-#
-#    Large images may therefore initiate many simultaneous
-#    database and filesystem operations.
-#
-#    Consider limiting concurrency or using a task queue.
-#
-# 5. COLOR DISTORTION AND NORMALIZATION (HIGH PRIORITY)
-#    TFRecorder normalizes images to [-0.5, 0.5].
-#
-#    ColorDistortion applies TensorFlow hue and saturation
-#    transformations directly to these tensors.
-#
-#    Verify that images are converted to the correct
-#    numerical range before color augmentation.
-#
-#    Ensure that the expected representation is restored
-#    before storing or passing images to the CNN.
-#
-# 6. AUGMENTATION DUPLICATE DETECTION (MEDIUM PRIORITY)
-#    Duplicate detection currently uses Method and
-#    FilePath LIKE.
-#
-#    Verify that this identifies the intended preprocessing
-#    record and does not produce false matches.
-#
-#    Consider database uniqueness constraints to prevent
-#    concurrent duplicate insertion.
-#
-# 7. PROCESSING COMPLETION (MEDIUM PRIORITY)
-#    PreprocessingImages() starts augmentation threads
-#    without waiting for their completion.
-#
-#    The message "Preprocessing complete" therefore does
-#    not guarantee that all augmentations have finished.
-#
-#    Verify that downstream operations do not begin before
-#    the required files and database records are available.
-#
-# 8. BACKGROUND ERROR REPORTING (MEDIUM PRIORITY)
-#    Exceptions in background threads are currently printed.
-#
-#    Verify that the application can identify failed
-#    preprocessing and augmentation operations.
-#
-#    Consider recording processing status in the database.
-#
-# 9. DATASET TRACEABILITY
-#    Verify that each generated tile and augmented image
-#    remains associated with:
-#    - Its original experimental mixture.
-#    - Its source photograph.
-#    - Its preprocessing configuration.
-#    - Its augmentation method.
-#    - Its reference PSD values.
-#
-#    Confirm that the existing mixture-level dataset
-#    separation is preserved throughout the pipeline.
-#
-# IMPORTANT:
-#    Errors in this pipeline may affect the association
-#    between experimental images and reference PSD values.
-#
-#    Before final model comparisons, verify the integrity
-#    of the complete dataset generation process.
-#
-# These are implementation concerns identified from the
-# current code, not evidence that the experimental dataset
-# has already been corrupted.
-#
-# ================================================================
+logger = logging.getLogger(__name__)
+TILE_SIZE = 512
+TILE_STRIDE = 206
+AUGMENTATION_BASE_SEED = 42
+REPRESENTATION_VERSION = "RGB_FLOAT32_0_1_V2"
+TILING_PARAMETERS = {"size": TILE_SIZE, "stride": TILE_STRIDE, "padding": "VALID"}
+COLOR_PARAMETERS = {"brightness": 0.1, "contrast": 0.5,
+                    "saturation": 0.25, "hue": 0.1}
+METHODS = ("flippinghorizontal", "flippingvertical", "color distortion")
+METHOD_LABELS = {"flippinghorizontal": "flippinghorizontal",
+                 "flippingvertical": "flippingvertical", "color distortion": "color"}
 
-# Utility object for converting filesystem paths between
-# Windows and Windows Subsystem for Linux (WSL).
-pathFormat = ChangePath()
+# In-process guard only. Separate FastAPI workers need persistent job locking.
+_worker_guard = threading.Lock()
+_active_datasets: set[int] = set()
 
 
-def dataBaseFill(
-    clientAnswer: dict,
-    action: str,
-    file,
-    dbFile: str
-) -> dict:
+def _positive_id(data: dict, name: str) -> int:
+    """Return a required positive integer identifier; reject booleans."""
+    value = data.get(name)
+    if type(value) is not int or value <= 0:
+        raise ValueError(f"{name} must be a positive integer")
+    return value
+
+
+def _open_database(db_file: str) -> Database:
+    """Create and open one connection for the calling thread."""
+    db = Database(db_file)
+    db.openConnection()
+    return db
+
+
+def _one(db: Database, sql: str, values: tuple) -> dict:
+    """Fetch exactly one row or reject missing/ambiguous relationships."""
+    rows = db.fetchInfo(statement=sql, values=values)
+    if len(rows) != 1:
+        raise ValueError(f"Expected one related database record, found {len(rows)}")
+    return rows[0]
+
+
+def _sha256(path: str) -> str:
+    """Calculate a content checksum for later experimental-file verification."""
+    digest = hashlib.sha256()
+    with open(path, "rb") as source:
+        for chunk in iter(lambda: source.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _seed(source_label: str, method: str, base_seed: int) -> int:
+    """Derive a stable seed independent of database row IDs and file ordering."""
+    payload = f"{base_seed}|{source_label}|{method}".encode("utf-8")
+    return int.from_bytes(hashlib.sha256(payload).digest()[:4], "big") & 0x7fffffff
+
+
+def _validate_rgb(image: tf.Tensor) -> tf.Tensor:
+    """Reject images that do not match the new TFRecord RGB float32 convention."""
+    image = tf.convert_to_tensor(image)
+    if image.dtype != tf.float32:
+        raise TypeError("Image must be float32")
+    tf.debugging.assert_rank(image, 3)
+    tf.debugging.assert_equal(tf.shape(image)[-1], 3)
+    tf.debugging.assert_positive(tf.shape(image)[:2])
+    tf.debugging.assert_all_finite(image, "Image contains non-finite values")
+    tf.debugging.assert_greater_equal(image, 0.0)
+    tf.debugging.assert_less_equal(image, 1.0)
+    return image
+
+
+def _save_record(recorder: TFRecorder, destination: str, payload: bytes) -> None:
+    """Write a new TFRecord without replacing an existing experimental file.
+
+    The temporary file is created in the destination directory and hard-linked
+    into place. The link fails if the destination already exists. A hard-link
+    capable local filesystem is required; this should be tested on the actual
+    Windows/WSL storage volume before production use.
     """
-    Register a new experimental sample and save its image.
-
-    This function coordinates the registration of sample
-    information in the database with the storage of the
-    corresponding image file.
-
-    The procedure consists of five main steps:
-
-    1. Input validation:
-       Verifies the requested action and the presence
-       of an uploaded image file.
-
-    2. Sample identification:
-       Generates a sample label using the LabelSample class.
-
-    3. File path generation:
-       Determines the destination directory and constructs
-       the complete image filename.
-
-    4. Database registration:
-       Retrieves the relevant database identifiers and
-       inserts a new sample record.
-
-    5. Image storage:
-       Writes the uploaded image to the specified location.
-
-    If image storage fails, the function attempts to remove
-    the previously inserted database record.
-
-    In the soil particle-size distribution (PSD) project,
-    this function associates experimental soil samples
-    with their corresponding photographs and metadata.
-
-    Args:
-        clientAnswer (dict):
-            Dictionary containing sample metadata,
-            including the image capture time.
-
-        action (str):
-            Requested database operation.
-            Currently, only "add" is supported.
-
-        file:
-            Uploaded image file object containing
-            a readable binary stream.
-
-        dbFile (str):
-            Path to the project database.
-
-    Returns:
-        dict:
-            Dictionary containing the operation status.
-
-            On success:
-            - success: True
-            - label: Generated sample label
-            - path: Stored image location
-            - SampleID: Database identifier
-
-            On failure:
-            - success: False
-            - message: Error description, when available
-
-    Note:
-        The implementation assumes that database insertion
-        is committed inside insertSampleTable().
-
-        If image storage fails, database rollback is
-        attempted by deleting the inserted sample record.
-
-        This is a compensating operation rather than
-        a single atomic transaction.
-    """
-
+    folder = os.path.dirname(destination)
+    os.makedirs(folder, exist_ok=True)
+    fd, temporary = tempfile.mkstemp(prefix=".pending_tf_", dir=folder)
+    os.close(fd)
     try:
-        # Initialize sample labeling and path management.
-        label = LabelSample(dbFile=dbFile)
-        pathManager = Path(dbFile=dbFile)
-
-        # -----------------------------------------------------
-        # Step 1: Validate the requested operation
-        # -----------------------------------------------------
-
-        # Only sample insertion is currently supported.
-        if action != "add":
-            return {"success": False}
-
-        # Verify that an image file was provided.
-        if file is None:
-            return {
-                "success": False,
-                "message": "File missing"
-            }
-
-        # -----------------------------------------------------
-        # Step 2: Generate the sample label
-        # -----------------------------------------------------
-
-        # Generate a label using the project information
-        # and existing sample records.
-        labelFile = label.generateSampleLabel()
-
-        if not labelFile:
-            return {
-                "success": False,
-                "message": "Label generation failed"
-            }
-
-        # -----------------------------------------------------
-        # Step 3: Determine the image storage location
-        # -----------------------------------------------------
-
-        # Retrieve the image directory associated with
-        # the project and material.
-        basePath = pathManager.loadPath("image")
-
-        # Construct the complete filename with JPG extension.
-        filePath = os.path.join(
-            basePath,
-            addDataType(labelFile, "jpg")
-        )
-
-        # -----------------------------------------------------
-        # Step 4: Retrieve database identifiers
-        # -----------------------------------------------------
-
-        # Initialize database access.
-        db = Database(dbFile=dbFile)
-
-        # Retrieve the latest identifiers associated with
-        # camera information, dataset, and material type.
-        cameraInfoID = db.fetchLastID(
-            "CameraInfo",
-            "CameraInfoID"
-        )
-
-        datasetID = db.fetchLastID(
-            "Dataset",
-            "datasetID"
-        )
-
-        materialTypeID = db.fetchLastID(
-            "MaterialType",
-            "MaterialTypeID"
-        )
-
-        # -----------------------------------------------------
-        # Step 5: Prepare the database record
-        # -----------------------------------------------------
-
-        # Construct the sample information to be inserted.
-        #
-        # FilePath contains the complete destination path,
-        # including the image filename.
-        clientDataset = {
-            "Label": labelFile,
-            "FilePath": filePath,
-            "CaptureTime": clientAnswer.get("CaptureTime"),
-            "CameraInfoID": cameraInfoID,
-            "DatasetID": datasetID,
-            "MaterialTypeID": materialTypeID
-        }
-
-        # Initialize access to the Sample table.
-        table = SampleTable(dbFile=dbFile)
-
-        try:
-            # -------------------------------------------------
-            # Step 6: Insert the sample into the database
-            # -------------------------------------------------
-
-            # Open the database connection.
-            table.openConnection()
-
-            # Insert the sample information.
-            lastId = table.insertSampleTable(
-                clientAnswer=clientDataset
-            )
-
-            # Verify that insertion succeeded.
-            if lastId == -1:
-                raise Exception("Database insert failed")
-
-            # -------------------------------------------------
-            # Step 7: Save the uploaded image
-            # -------------------------------------------------
-
-            # Open the destination file in binary write mode.
-            with open(filePath, "wb") as buffer:
-
-                # Read and write the image in 1 MB chunks.
-                #
-                # This avoids loading the entire uploaded
-                # file into memory at once.
-                while True:
-                    chunk = file.file.read(1024 * 1024)
-
-                    # Stop when no additional data is available.
-                    if not chunk:
-                        break
-
-                    # Write the current chunk to disk.
-                    buffer.write(chunk)
-
-            # -------------------------------------------------
-            # Step 8: Return successful registration
-            # -------------------------------------------------
-
-            return {
-                "success": True,
-                "label": labelFile,
-                "path": filePath,
-                "SampleID": lastId
-            }
-
-        except Exception as e:
-
-            # Report errors during database insertion
-            # or image storage.
-            print(f"[dataBaseFill] ERROR: {e}")
-
-            # Attempt to remove the inserted database record
-            # if a subsequent operation fails.
-            try:
-                table.deleteSampleTable({
-                    "SampleID": lastId
-                })
-
-            except:
-                pass
-
-            return {
-                "success": False,
-                "message": str(e)
-            }
-
-        finally:
-
-            # Close the Sample table database connection.
-            table.closeConnection()
-
-    except Exception as e:
-
-        # Report unexpected errors occurring outside
-        # the inner database operation.
-        print(f"[dataBaseFill] Fatal Error: {e}")
-
-        return {
-            "success": False,
-            "message": str(e)
-        }
+        with tf.io.TFRecordWriter(temporary) as writer:
+            writer.write(payload)
+        os.link(temporary, destination)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
 
 
-def PreprocessingImages(
-    clientAnswer: dict,
-    dbFile: str
-):
+def _source_record(db: Database, preprocessing_id: int) -> dict:
+    """Resolve a tile to its original photograph, mixture and dataset.
+
+    JunctionPre.PreprocessingID is unique in the revised schema, so a tile
+    must have exactly one source TFRecord. An inconsistent join fails closed.
     """
-    Perform image tiling and initiate automatic augmentation.
+    return _one(db, """
+        SELECT P.PreprocessingID, P.Label, P.FilePath,
+               P.RepresentationVersion, S.DatasetID, S.PreparedSampleID
+        FROM Preprocessing P
+        JOIN JunctionPre JP ON JP.PreprocessingID = P.PreprocessingID
+        JOIN Sample S ON S.TFRecordingID = JP.TFRecordingID
+        WHERE P.PreprocessingID = ?
+    """, (preprocessing_id,))
 
-    The function starts a background thread that processes
-    images stored in TFRecord format.
 
-    The preprocessing procedure consists of:
-
-    1. Loading source TFRecords from the database.
-
-    2. Reading the stored images and reference PSD vectors.
-
-    3. Extracting overlapping 512x512 image tiles.
-
-    4. Saving each tile as a new TFRecord.
-
-    5. Registering preprocessing information in the database.
-
-    6. Linking each preprocessing output to its source
-       TFRecord through the JunctionPre table.
-
-    7. Initiating three augmentation operations:
-       - Horizontal flipping.
-       - Vertical flipping.
-       - Random color distortion.
-
-    In the PSD project, this procedure creates multiple
-    image representations from experimental soil photographs
-    while retaining their associated reference PSD values.
+def dataBaseFill(clientAnswer: dict, action: str, file, dbFile: str) -> dict:
+    """Register one uploaded JPEG photograph of a prepared soil mixture.
 
     Args:
-        clientAnswer (dict):
-            Dictionary supplied by the calling application.
-
-            This parameter is currently not used directly
-            within the function.
-
-        dbFile (str):
-            Path to the project database.
+        clientAnswer: Dictionary containing DatasetID, PreparedSampleID,
+            CameraInfoID, MaterialTypeID, and CaptureTime.
+        action: Only "add" is supported.
+        file: FastAPI UploadFile with a readable binary ``file`` stream.
+        dbFile: SQLite database path.
 
     Returns:
-        None:
-            Starts a background processing thread.
+        Dictionary with success, SampleID, label, and path on success;
+        success=False and a message on failure.
 
-    Note:
-        The function returns without waiting for the
-        background processing operation to finish.
-
-        Processing errors are printed inside the worker
-        rather than returned to the caller.
+    The photograph receives its database-generated SampleID before its final
+    label is constructed. The label is based on PreparedSample.SampleLabel,
+    followed by IMG and a six-digit SampleID. Files are not overwritten.
     """
+    db = None
+    temporary = None
+    final_path = None
+    created_final = False
+    committed = False
+    try:
+        if action != "add" or file is None or not hasattr(file, "file"):
+            raise ValueError("An uploaded file and action='add' are required")
+        dataset_id = _positive_id(clientAnswer, "DatasetID")
+        mixture_id = _positive_id(clientAnswer, "PreparedSampleID")
+        camera_id = _positive_id(clientAnswer, "CameraInfoID")
+        material_id = _positive_id(clientAnswer, "MaterialTypeID")
+        capture_time = clientAnswer.get("CaptureTime")
+        if not isinstance(capture_time, str) or not capture_time.strip():
+            raise ValueError("CaptureTime must be a nonempty string")
+
+        db = _open_database(dbFile)
+        mixture = _one(db, """SELECT SampleLabel FROM PreparedSample
+            WHERE PreparedSampleID=? AND DatasetID=?""", (mixture_id, dataset_id))
+        _one(db, "SELECT CameraInfoID FROM CameraInfo WHERE CameraInfoID=?", (camera_id,))
+        _one(db, "SELECT MaterialTypeID FROM MaterialType WHERE MaterialTypeID=?", (material_id,))
+        # Directory selection uses the explicit DatasetID, not the latest row.
+        destination_dir = Path(dbFile=dbFile, datasetID=dataset_id).loadPath("image")
+        fd, temporary = tempfile.mkstemp(prefix=".pending_sample_", suffix=".jpg",
+                                          dir=destination_dir)
+        with os.fdopen(fd, "wb") as output:
+            total = 0
+            while chunk := file.file.read(1024 * 1024):
+                total += len(chunk)
+                if total > 200 * 1024 * 1024:
+                    raise ValueError("Uploaded image exceeds 200 MiB")
+                output.write(chunk)
+        if total == 0:
+            raise ValueError("Uploaded image is empty")
+        # Verify JPEG bytes, not the client-provided extension.
+        tf.image.decode_jpeg(tf.io.read_file(temporary), channels=3)
+
+        with db.transaction():
+            temp_label = f"PENDING_{uuid.uuid4().hex}"
+            sample_id, count = db.insertItemsTable("""
+                INSERT INTO Sample (Label, FilePath, CaptureTime, CameraInfoID,
+                    DatasetID, MaterialTypeID, PreparedSampleID)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+            """, (temp_label, temporary, capture_time, camera_id,
+                  dataset_id, material_id, mixture_id))
+            if count != 1 or not sample_id:
+                raise RuntimeError("Sample insertion failed")
+            # Reject unsafe prepared-sample labels before using them as names.
+            prefix = mixture["SampleLabel"]
+            if not isinstance(prefix, str) or not prefix.strip() or any(
+                c in prefix for c in ("/", "\\", "\x00", ":", "..")
+            ):
+                raise ValueError("PreparedSample.SampleLabel is not filename-safe")
+            label = f"{prefix}_IMG_{sample_id:06d}"
+            final_path = os.path.join(destination_dir, addDataType(label, "jpg"))
+            # Hard-link avoids clobbering an existing photograph.
+            os.link(temporary, final_path)
+            created_final = True
+            _, changed = db.updateItem("""UPDATE Sample SET Label=?, FilePath=?
+                WHERE SampleID=?""", (label, final_path, sample_id))
+            if changed != 1:
+                raise RuntimeError("Sample label update failed")
+        committed = True
+        return {"success": True, "SampleID": sample_id,
+                "label": label, "path": final_path}
+    except Exception as error:
+        logger.exception("Photograph registration failed: %s", error)
+        if created_final and not committed and final_path:
+            try:
+                os.unlink(final_path)
+            except OSError:
+                logger.exception("Failed to remove uncommitted photograph")
+        return {"success": False, "message": str(error)}
+    finally:
+        if temporary and os.path.exists(temporary):
+            os.unlink(temporary)
+        if db is not None:
+            db.closeConnection()
+
+
+def _augment(db: Database, recorder: TFRecorder, image: tf.Tensor,
+             targets: list[float], preprocessing_id: int, source_label: str,
+             method: str, output_dir: str) -> None:
+    """Create and register one augmentation synchronously.
+
+    Existing records are reused only when the output file exists and its
+    checksum matches the registered checksum. An existing unregistered file
+    is treated as an integrity problem, never silently overwritten.
+    """
+    if method not in METHODS:
+        raise ValueError(f"Unsupported augmentation method: {method}")
+    label = LabelTFRecording(source_label, METHOD_LABELS[method]).generateTensorFlowRecordLabel()
+    destination = os.path.join(output_dir, addDataType(label, "tfrec"))
+    existing = db.fetchInfo("""
+        SELECT A.AugmentationID, A.FileSHA256 FROM Augmentation A
+        JOIN JunctionAugmentation JA ON JA.AugmentationID=A.AugmentationID
+        WHERE JA.PreprocessingID=? AND A.Method=? AND A.FilePath=?
+    """, (preprocessing_id, method, destination))
+    if existing:
+        if len(existing) != 1 or not os.path.isfile(destination):
+            raise RuntimeError(f"Invalid existing augmentation: {destination}")
+        checksum = existing[0]["FileSHA256"]
+        if checksum and checksum != _sha256(destination):
+            raise RuntimeError(f"Augmentation checksum mismatch: {destination}")
+        return
+    if os.path.lexists(destination):
+        raise FileExistsError(f"Unregistered augmentation already exists: {destination}")
+
+    seed = _seed(source_label, method, AUGMENTATION_BASE_SEED)
+    if method == "flippinghorizontal":
+        augmented = Flipping(flipType="horizontal").flip(image)
+        parameters = {"direction": "horizontal", "baseSeed": AUGMENTATION_BASE_SEED}
+    elif method == "flippingvertical":
+        augmented = Flipping(flipType="vertical").flip(image)
+        parameters = {"direction": "vertical", "baseSeed": AUGMENTATION_BASE_SEED}
+    else:
+        augmented = ColorDistortion(**COLOR_PARAMETERS, seed=AUGMENTATION_BASE_SEED).distortColors(
+            image=image, seed=seed)
+        parameters = {**COLOR_PARAMETERS, "baseSeed": AUGMENTATION_BASE_SEED}
+    augmented = _validate_rgb(augmented)
+    payload = recorder.createTFRecordFromTensor(augmented, label, targets)
+    created = False
+    try:
+        with db.transaction():
+            _save_record(recorder, destination, payload)
+            created = True
+            aug_id, _ = db.insertItemsTable("""
+                INSERT INTO Augmentation
+                (Method, FilePath, Seed, Parameters, RepresentationVersion, FileSHA256)
+                VALUES (?, ?, ?, ?, ?, ?)
+            """, (method, destination, seed, json.dumps(parameters, sort_keys=True),
+                  REPRESENTATION_VERSION, _sha256(destination)))
+            db.insertItemsTable("""INSERT INTO JunctionAugmentation
+                (PreprocessingID, AugmentationID) VALUES (?, ?)""",
+                (preprocessing_id, aug_id))
+    except Exception:
+        if created and os.path.exists(destination):
+            os.unlink(destination)
+        raise
+
+
+def _preprocess_dataset(dataset_id: int, db_file: str) -> None:
+    """Process raw TFRecords for one dataset and all their derived outputs.
+
+    A source is selected through Sample.TFRecordingID. This avoids recursively
+    processing preprocessing or augmentation files. Existing tiles and
+    augmentations are checked before reuse. The worker stops on integrity
+    failures so that an incomplete run cannot be reported as completed.
+    """
+    db = _open_database(db_file)
+    try:
+        output_dir = Path(dbFile=db_file, datasetID=dataset_id).loadPath("tfrecord")
+        tiler = Tailing(size=TILE_SIZE, stride=TILE_STRIDE)
+        sources = db.fetchInfo("""
+            SELECT T.TFRecordingID, T.Label, T.FilePath,
+                   T.RepresentationVersion, S.PreparedSampleID
+            FROM Sample S JOIN TFRecording T ON T.TFRecordingID=S.TFRecordingID
+            WHERE S.DatasetID=? ORDER BY S.SampleID
+        """, (dataset_id,))
+        if not sources:
+            raise ValueError(f"No raw TFRecords registered for DatasetID={dataset_id}")
+        for source in sources:
+            if source["PreparedSampleID"] is None:
+                raise ValueError("Source photograph lacks PreparedSampleID")
+            if source["RepresentationVersion"] != REPRESENTATION_VERSION:
+                raise ValueError("Historical or unknown TFRecord representation: " + source["FilePath"])
+            if not os.path.isfile(source["FilePath"]):
+                raise FileNotFoundError(source["FilePath"])
+            # The current sand experiment uses six fractions. Other materials
+            # require the agreed ordered fraction configuration in this worker.
+            recorder = TFRecorder(tfrecordDir=output_dir, numFractions=6)
+            for image, _, target_tensor in recorder.readTFRecord(source["FilePath"]):
+                image = _validate_rgb(image)
+                height, width = int(tf.shape(image)[0]), int(tf.shape(image)[1])
+                if height < TILE_SIZE or width < TILE_SIZE:
+                    raise ValueError(f"Source image too small: {source['FilePath']}")
+                tiles = tiler.tailing(image)
+                targets = target_tensor.numpy().tolist()
+                for index, tile in enumerate(tiles):
+                    tile = _validate_rgb(tile)
+                    tile_label = LabelPreprocessing(
+                        sampleLabel=source["Label"], preprocessingType="tailing"
+                    ).generatePreprocessingLabel(number=index)
+                    tile_path = os.path.join(output_dir, addDataType(tile_label, "tfrec"))
+                    existing = db.fetchInfo("""
+                        SELECT P.PreprocessingID, P.FileSHA256
+                        FROM Preprocessing P
+                        JOIN JunctionPre JP ON JP.PreprocessingID=P.PreprocessingID
+                        WHERE JP.TFRecordingID=? AND P.PreprocessingType=?
+                          AND P.FilePath=?
+                    """, (source["TFRecordingID"], "tailing", tile_path))
+                    if existing:
+                        if len(existing) != 1 or not os.path.isfile(tile_path):
+                            raise RuntimeError(f"Incomplete preprocessing: {tile_path}")
+                        checksum = existing[0]["FileSHA256"]
+                        if checksum and checksum != _sha256(tile_path):
+                            raise RuntimeError(f"Preprocessing checksum mismatch: {tile_path}")
+                        preprocessing_id = existing[0]["PreprocessingID"]
+                    else:
+                        if os.path.lexists(tile_path):
+                            raise FileExistsError(f"Unregistered tile already exists: {tile_path}")
+                        payload = recorder.createTFRecordFromTensor(tile, tile_label, targets)
+                        created = False
+                        try:
+                            with db.transaction():
+                                _save_record(recorder, tile_path, payload)
+                                created = True
+                                preprocessing_id, _ = db.insertItemsTable("""
+                                    INSERT INTO Preprocessing
+                                    (PreprocessingType, FilePath, Label,
+                                     RepresentationVersion, FileSHA256, Parameters)
+                                    VALUES (?, ?, ?, ?, ?, ?)
+                                """, ("tailing", tile_path, tile_label,
+                                      REPRESENTATION_VERSION, _sha256(tile_path),
+                                      json.dumps(TILING_PARAMETERS, sort_keys=True)))
+                                db.insertItemsTable("""INSERT INTO JunctionPre
+                                    (TFRecordingID, PreprocessingID) VALUES (?, ?)""",
+                                    (source["TFRecordingID"], preprocessing_id))
+                        except Exception:
+                            if created and os.path.exists(tile_path):
+                                os.unlink(tile_path)
+                            raise
+                    # Complete all augmentations before moving to the next tile.
+                    for method in METHODS:
+                        _augment(db, recorder, tile, targets, preprocessing_id,
+                                 tile_label, method, output_dir)
+        logger.info("Preprocessing completed for DatasetID=%s", dataset_id)
+    finally:
+        db.closeConnection()
+
+
+def _ensure_job_table(db: Database) -> None:
+    """Create durable preprocessing status storage and a per-dataset lock.
+
+    This small integration table belongs in Schema.TableSchemaDerivedArtifacts()
+    when the schema is next consolidated. Creating it here permits these three
+    files to work together without requiring a fourth edited source file.
+    """
+    db.executeStatement("""
+        CREATE TABLE IF NOT EXISTS ProcessingJob (
+            ProcessingJobID TEXT PRIMARY KEY,
+            DatasetID INTEGER NOT NULL,
+            Status TEXT NOT NULL CHECK(Status IN
+                ('RUNNING','COMPLETED','FAILED')),
+            StartedAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            FinishedAt TEXT,
+            ErrorMessage TEXT,
+            FOREIGN KEY(DatasetID) REFERENCES Dataset(DatasetID)
+        )
+    """)
+    db.executeStatement("""
+        CREATE UNIQUE INDEX IF NOT EXISTS ux_processing_active_dataset
+        ON ProcessingJob(DatasetID) WHERE Status='RUNNING'
+    """)
+
+
+def PreprocessingImages(clientAnswer: dict, dbFile: str) -> threading.Thread:
+    """Start one durable-status dataset preprocessing job.
+
+    The returned Thread exposes ``processingJobID``. Status is stored in
+    ProcessingJob and can be queried even after the worker finishes.
+    A unique partial SQLite index rejects a second RUNNING job for the same
+    dataset, including requests from another FastAPI worker process.
+
+    A crashed process can leave RUNNING status behind; administrative recovery
+    must verify files before marking that job FAILED or restarting it.
+    """
+    dataset_id = _positive_id(clientAnswer, "DatasetID")
+    job_id = uuid.uuid4().hex
+    db = _open_database(dbFile)
+    try:
+        _ensure_job_table(db)
+        # Unique index enforces a single active job per dataset across workers.
+        db.insertItemsTable("""
+            INSERT INTO ProcessingJob (ProcessingJobID, DatasetID, Status)
+            VALUES (?, ?, 'RUNNING')
+        """, (job_id, dataset_id))
+    finally:
+        db.closeConnection()
 
     def worker():
-        """
-        Execute image preprocessing in a background thread.
-
-        Reads source TFRecords, extracts tiles, stores the
-        resulting files, and registers their relationships
-        in the database.
-        """
-
-        db = None
-
+        """Process all tiles and record success or failure persistently."""
+        status, error_text = "COMPLETED", None
         try:
-            # -------------------------------------------------
-            # Step 1: Initialize preprocessing utilities
-            # -------------------------------------------------
-
-            # Configure overlapping image tiling.
-            #
-            # Tile dimensions: 512x512 pixels.
-            # Stride: 206 pixels.
-            tailing = Tailing(
-                size=512,
-                stride=206
-            )
-
-            # Initialize filesystem path management.
-            pathManager = Path(dbFile=dbFile)
-
-            # Retrieve the directory for TFRecord storage.
-            fotosPath = pathManager.loadPath("tfrecord")
-
-            # Initialize TFRecord reading and writing.
-            tfRecorder = TFRecorder(
-                tfrecordDir=fotosPath
-            )
-
-            # -------------------------------------------------
-            # Step 2: Retrieve source TFRecords
-            # -------------------------------------------------
-
-            # Open the database connection.
-            db = Database(dbFile)
-            db.openConnection()
-
-            # Retrieve the labels, file paths, and identifiers
-            # of all registered TFRecords.
-            rawRecords = db.fetchInfo(
-                """
-                SELECT Label,
-                       FilePath,
-                       TFRecordingID
-                FROM TFRecording
-                """
-            )
-
-            # -------------------------------------------------
-            # Step 3: Process each source TFRecord
-            # -------------------------------------------------
-
-            for recordInfo in rawRecords:
-
-                # Retrieve the complete source file path.
-                fullPath = recordInfo["FilePath"]
-
-                # Read the TFRecord as a TensorFlow dataset.
-                dataset = tfRecorder.readTFRecord(fullPath)
-
-                # Process every serialized example.
-                for image, label, materialType in dataset:
-
-                    # Display the source label and image shape.
-                    print(
-                        f"Preprocessing {recordInfo['Label']} "
-                        f"shape={image.shape}"
-                    )
-
-                    # -----------------------------------------
-                    # Step 4: Validate image dimensions
-                    # -----------------------------------------
-
-                    # Skip images smaller than the tile size.
-                    if image.shape[0] < 512 or image.shape[1] < 512:
-
-                        print(
-                            f"⚠️ Skipping image because "
-                            f"shape is {image.shape}"
-                        )
-
-                        continue
-
-                    # -----------------------------------------
-                    # Step 5: Extract image tiles
-                    # -----------------------------------------
-
-                    # Extract overlapping tiles without
-                    # resizing the original image.
-                    tailedImages = tailing.tailing(
-                        image=image
-                    )
-
-                    # -----------------------------------------
-                    # Step 6: Process individual tiles
-                    # -----------------------------------------
-
-                    for i in range(tailedImages.shape[0]):
-
-                        # Generate an identifier for the tile.
-                        labelGen = LabelPreprocessing(
-                            sampleLabel=recordInfo["Label"],
-                            preprocessingType="tailing"
-                        )
-
-                        labelOut = labelGen.generatePreprocessingLabel(
-                            number=i
-                        )
-
-                        # Construct the TFRecord filename.
-                        tfFileName = addDataType(
-                            labelOut,
-                            "tfrec"
-                        )
-
-                        # -------------------------------------
-                        # Step 7: Serialize the tile
-                        # -------------------------------------
-
-                        # Store the image tile together with
-                        # its label and reference PSD vector.
-                        record = tfRecorder.createTFRecordFromTensor(
-                            image=tailedImages[i],
-                            label=labelOut,
-                            materialType=materialType.numpy().tolist()
-                        )
-
-                        # Save the serialized tile to disk.
-                        tfRecorder.saveTFRecord(
-                            fileName=tfFileName,
-                            filePath=fotosPath,
-                            TFRecord=record
-                        )
-
-                        # Construct the complete output path.
-                        tfPath = os.path.join(
-                            fotosPath,
-                            tfFileName
-                        )
-
-                        # -------------------------------------
-                        # Step 8: Register preprocessing
-                        # -------------------------------------
-
-                        # Insert the preprocessing information
-                        # into the database.
-                        preprocessingID, _ = db.insertItemsTable(
-                            query="""
-                                INSERT INTO Preprocessing
-                                (PreprocessingType, FilePath, Label)
-                                VALUES (?, ?, ?)
-                            """,
-                            values=(
-                                "tailing",
-                                tfPath,
-                                labelOut
-                            )
-                        )
-
-                        # -------------------------------------
-                        # Step 9: Retrieve source identifier
-                        # -------------------------------------
-
-                        # Decode the label stored in the
-                        # source TFRecord.
-                        sourceLabel = label.numpy().decode("utf-8")
-
-                        # Retrieve the corresponding
-                        # TFRecordingID from the database.
-                        tfRecord = db.fetchInfo(
-                            """
-                            SELECT TFRecordingID
-                            FROM TFRecording
-                            WHERE Label = ?
-                            """,
-                            (sourceLabel,)
-                        )
-
-                        # Skip relationship creation if
-                        # the source record cannot be found.
-                        if not tfRecord:
-
-                            print(
-                                f"❌ TFRecording not found "
-                                f"for {sourceLabel}"
-                            )
-
-                            continue
-
-                        # Retrieve the source TFRecord identifier.
-                        tfRecordID = tfRecord[0]["TFRecordingID"]
-
-                        # -------------------------------------
-                        # Step 10: Register source relationship
-                        # -------------------------------------
-
-                        # Associate the preprocessing output
-                        # with its original TFRecord.
-                        db.insertItemsTable(
-                            query="""
-                                INSERT INTO JunctionPre
-                                (TFRecordingID, PreprocessingID)
-                                VALUES (?, ?)
-                            """,
-                            values=(
-                                tfRecordID,
-                                preprocessingID
-                            )
-                        )
-
-                        # -------------------------------------
-                        # Step 11: Initiate augmentations
-                        # -------------------------------------
-
-                        # Generate a horizontally flipped version.
-                        AugmentationImages(
-                            clientAnswer={
-                                "PreprocessingID": preprocessingID,
-                                "Method": "flippinghorizontal"
-                            },
-                            dbFile=dbFile
-                        )
-
-                        # Generate a vertically flipped version.
-                        AugmentationImages(
-                            clientAnswer={
-                                "PreprocessingID": preprocessingID,
-                                "Method": "flippingvertical"
-                            },
-                            dbFile=dbFile
-                        )
-
-                        # Generate a color-distorted version.
-                        AugmentationImages(
-                            clientAnswer={
-                                "PreprocessingID": preprocessingID,
-                                "Method": "color distortion"
-                            },
-                            dbFile=dbFile
-                        )
-
-            # Report completion of the preprocessing loop.
-            #
-            # Augmentation threads may still be running.
-            print("✅ Preprocessing complete")
-
-        except Exception as e:
-
-            # Report preprocessing errors.
-            print(f"[Preprocessing ERROR] {e}")
-
+            _preprocess_dataset(dataset_id, dbFile)
+        except Exception as error:
+            status, error_text = "FAILED", str(error)[:2000]
+            logger.exception("Dataset preprocessing FAILED: DatasetID=%s", dataset_id)
         finally:
+            worker_db = _open_database(dbFile)
+            try:
+                worker_db.updateItem("""
+                    UPDATE ProcessingJob SET Status=?, ErrorMessage=?,
+                        FinishedAt=CURRENT_TIMESTAMP WHERE ProcessingJobID=?
+                """, (status, error_text, job_id))
+            finally:
+                worker_db.closeConnection()
 
-            # Close the database connection if initialized.
-            if db:
-                db.closeConnection()
+    thread = threading.Thread(target=worker, daemon=False,
+                              name=f"PSD-preprocess-{dataset_id}")
+    thread.processingJobID = job_id
+    try:
+        thread.start()
+    except Exception as error:
+        fail_db = _open_database(dbFile)
+        try:
+            fail_db.updateItem("""
+                UPDATE ProcessingJob SET Status='FAILED', ErrorMessage=?,
+                    FinishedAt=CURRENT_TIMESTAMP WHERE ProcessingJobID=?
+            """, (str(error), job_id))
+        finally:
+            fail_db.closeConnection()
+        raise
+    return thread
 
-    # ---------------------------------------------------------
-    # Start background preprocessing
-    # ---------------------------------------------------------
 
-    # Execute preprocessing in a daemon thread.
-    #
-    # The calling function does not wait for completion.
-    Thread(
-        target=worker,
-        daemon=True
-    ).start()
-
-
-def AugmentationImages(
-    clientAnswer: dict,
-    dbFile: str
-):
-    """
-    Generate an augmented image from a preprocessing output.
-
-    The function starts a background thread that retrieves
-    a preprocessed image from a TFRecord, applies the requested
-    augmentation, and stores the resulting image.
-
-    Supported augmentation methods:
-
-    1. Horizontal flipping:
-       Reflects the image along its vertical axis.
-
-    2. Vertical flipping:
-       Reflects the image along its horizontal axis.
-
-    3. Color distortion:
-       Randomly modifies brightness, contrast,
-       saturation, and hue.
-
-    The augmented image retains the reference PSD vector
-    associated with the source image.
-
-    The function also registers the augmentation in the
-    database and associates it with the corresponding
-    preprocessing record.
+def AugmentationImages(clientAnswer: dict, dbFile: str) -> None:
+    """Synchronously generate one augmentation from an existing tile.
 
     Args:
-        clientAnswer (dict):
-            Dictionary containing:
+        clientAnswer: PreprocessingID and Method, one of METHODS.
+        dbFile: SQLite database path.
+    Raises:
+        ValueError: For invalid method, ID, or provenance.
+        OSError: For missing source files or output errors.
 
-            - PreprocessingID:
-              Identifier of the source preprocessing record.
-
-            - Method:
-              Name of the augmentation operation.
-
-        dbFile (str):
-            Path to the project database.
-
-    Returns:
-        None:
-            Starts a background augmentation thread.
-
-    Note:
-        The function checks for existing augmentation
-        records before creating new outputs.
-
-        The current duplicate check is based on the
-        augmentation method and file path pattern.
-
-        Random color distortion does not use an explicitly
-        configured random seed.
+    No background thread is started here. The caller receives exceptions,
+    and the SQLite transaction records both augmentation and its junction.
     """
-
-    def worker():
-        """
-        Execute the augmentation procedure in a background thread.
-
-        Retrieves a preprocessed image, applies the requested
-        transformation, saves the resulting TFRecord, and
-        registers its database relationships.
-        """
-
-        db = None
-
+    preprocessing_id = _positive_id(clientAnswer, "PreprocessingID")
+    method = str(clientAnswer.get("Method", "")).strip().lower()
+    if method not in METHODS:
+        raise ValueError(f"Unsupported augmentation method: {method}")
+    db = _open_database(dbFile)
+    try:
+        source = _source_record(db, preprocessing_id)
+        if source["RepresentationVersion"] != REPRESENTATION_VERSION:
+            raise ValueError("Preprocessing representation is not compatible")
+        if not os.path.isfile(source["FilePath"]):
+            raise FileNotFoundError(source["FilePath"])
+        output_dir = Path(dbFile=dbFile, datasetID=source["DatasetID"]).loadPath("tfrecord")
+        recorder = TFRecorder(tfrecordDir=output_dir, numFractions=6)
+        iterator = iter(recorder.readTFRecord(source["FilePath"]))
         try:
-            # -------------------------------------------------
-            # Step 1: Initialize database access
-            # -------------------------------------------------
-
-            db = Database(dbFile)
-            db.openConnection()
-
-            # -------------------------------------------------
-            # Step 2: Retrieve preprocessing information
-            # -------------------------------------------------
-
-            # Retrieve the source TFRecord path and label
-            # using the preprocessing identifier.
-            result = db.fetchInfo(
-                """
-                SELECT FilePath, Label
-                FROM Preprocessing
-                WHERE PreprocessingID = ?
-                """,
-                (clientAnswer["PreprocessingID"],)
-            )
-
-            # Stop if the requested preprocessing record
-            # does not exist.
-            if not result:
-
-                print("❌ Preprocessing not found")
-                return
-
-            # Extract the source file path and label.
-            tfPath = result[0]["FilePath"]
-            preLabel = result[0]["Label"]
-
-            # Initialize TFRecord access using the
-            # directory containing the source file.
-            tfRecorder = TFRecorder(
-                tfrecordDir=os.path.dirname(tfPath)
-            )
-
-            # Read the source TFRecord.
-            dataset = tfRecorder.readTFRecord(tfPath)
-
-            # Normalize the requested method name.
-            method = clientAnswer["Method"].lower()
-
-            # -------------------------------------------------
-            # Step 3: Check for existing augmentation
-            # -------------------------------------------------
-
-            # Search for an existing augmentation with
-            # the requested method and a matching path.
-            existing = db.fetchInfo(
-                """
-                SELECT *
-                FROM Augmentation
-                WHERE Method = ?
-                AND FilePath LIKE ?
-                """,
-                (
-                    clientAnswer["Method"],
-                    f"%{preLabel}%"
-                )
-            )
-
-            # Avoid creating an additional augmentation
-            # when a matching record already exists.
-            if existing:
-
-                print("✅ Already augmented")
-                return
-
-            # -------------------------------------------------
-            # Step 4: Read the source image
-            # -------------------------------------------------
-
-            # Read the source TFRecord again.
-            dataset = tfRecorder.readTFRecord(tfPath)
-
-            try:
-                # Retrieve the first serialized example.
-                image, label, materialType = next(
-                    iter(dataset)
-                )
-
-            except StopIteration:
-
-                # Stop if the TFRecord contains no examples.
-                print(f"❌ Empty TFRecord: {tfPath}")
-                return
-
-            # Display the source image information.
-            print(
-                f"Loaded augmentation image: "
-                f"{preLabel} "
-                f"shape={image.shape}"
-            )
-
-            # -------------------------------------------------
-            # Step 5: Apply the selected augmentation
-            # -------------------------------------------------
-
-            if method == "flippinghorizontal":
-
-                # Initialize horizontal flipping.
-                augmenter = Flipping(
-                    flipType="horizontal"
-                )
-
-                # Apply the transformation.
-                augmented = augmenter.flip(
-                    image=image
-                )
-
-                # Define the augmentation identifier.
-                augType = "flippinghorizontal"
-
-            elif method == "flippingvertical":
-
-                # Initialize vertical flipping.
-                augmenter = Flipping(
-                    flipType="vertical"
-                )
-
-                # Apply the transformation.
-                augmented = augmenter.flip(
-                    image=image
-                )
-
-                augType = "flippingvertical"
-
-            elif method == "color distortion":
-
-                # Initialize the color distortion utility
-                # using its default parameters.
-                augmenter = ColorDistortion()
-
-                # Apply random color transformations.
-                augmented = augmenter.distortColors(
-                    image=image
-                )
-
-                augType = "color"
-
-            else:
-
-                # Reject unsupported augmentation methods.
-                print("❌ Invalid method")
-                return
-
-            # -------------------------------------------------
-            # Step 6: Generate the augmentation label
-            # -------------------------------------------------
-
-            # Create an identifier combining the source
-            # preprocessing label and augmentation type.
-            labelGen = LabelTFRecording(
-                preprocessingLabel=preLabel,
-                augmentationType=augType
-            )
-
-            tfLabel = labelGen.generateTensorFlowRecordLabel()
-
-            # -------------------------------------------------
-            # Step 7: Determine the output location
-            # -------------------------------------------------
-
-            # Retrieve the project TFRecord directory.
-            basePath = Path(dbFile).loadPath("tfrecord")
-
-            # Construct the output filename.
-            tfFile = addDataType(
-                tfLabel,
-                "tfrec"
-            )
-
-            # Construct the complete output path.
-            tfPath = os.path.join(
-                basePath,
-                tfFile
-            )
-
-            # -------------------------------------------------
-            # Step 8: Serialize and save the augmented image
-            # -------------------------------------------------
-
-            # Create a serialized TFRecord containing
-            # the augmented image and original PSD target.
-            record = tfRecorder.createTFRecordFromTensor(
-                image=augmented,
-                label=tfLabel,
-                materialType=materialType.numpy().tolist()
-            )
-
-            # Save the augmented image to disk.
-            tfRecorder.saveTFRecord(
-                fileName=tfFile,
-                filePath=basePath,
-                TFRecord=record
-            )
-
-            # -------------------------------------------------
-            # Step 9: Register the augmentation
-            # -------------------------------------------------
-
-            # Insert the augmentation method and file path
-            # into the database.
-            augID, _ = db.insertItemsTable(
-                query="""
-                    INSERT INTO Augmentation
-                    (Method, FilePath)
-                    VALUES (?, ?)
-                """,
-                values=(
-                    clientAnswer["Method"],
-                    tfPath
-                )
-            )
-
-            # -------------------------------------------------
-            # Step 10: Register preprocessing relationship
-            # -------------------------------------------------
-
-            # Associate the augmentation with the
-            # preprocessing record from which it originated.
-            db.insertItemsTable(
-                query="""
-                    INSERT INTO JunctionAugmentation
-                    (PreprocessingID, AugmentationID)
-                    VALUES (?, ?)
-                """,
-                values=(
-                    clientAnswer["PreprocessingID"],
-                    augID
-                )
-            )
-
-            # Report successful augmentation.
-            print(
-                f"✅ Augmentation completed: {tfLabel}"
-            )
-
-        except Exception as e:
-
-            # Report augmentation errors.
-            print(f"[Augmentation ERROR] {e}")
-
-        finally:
-
-            # Close the database connection if initialized.
-            if db:
-                db.closeConnection()
-
-    # ---------------------------------------------------------
-    # Start background augmentation
-    # ---------------------------------------------------------
-
-    # Execute augmentation in a daemon thread.
-    #
-    # The calling function does not wait for completion.
-    Thread(
-        target=worker,
-        daemon=True
-    ).start()
+            image, _, targets = next(iterator)
+        except StopIteration as error:
+            raise ValueError("Preprocessing TFRecord is empty") from error
+        _augment(db, recorder, _validate_rgb(image), targets.numpy().tolist(),
+                 preprocessing_id, source["Label"], method, output_dir)
+    finally:
+        db.closeConnection()

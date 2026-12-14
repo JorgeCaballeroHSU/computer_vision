@@ -1,10 +1,3 @@
-git filter-repo --version
-pip install git-filter-repo
-git filter-repo --path AlexNet_version_1.weights.h5 --invert-paths
-git count-objects -vH
-``
-git push --force-with-lease origin main
-git ls-files | grep '\.h5$'
 find . -name "*.h5"
 git rev-list --objects --all | grep AlexNet_version_1.weights.h5
 pip install git-filter-repo
@@ -498,3 +491,10 @@ python3 -m uvicorn main:app --host 0.0.0.0 --port 5000
  source /home/computer_vision/.venv/bin/activate
  source /home/computer_vision/.venv/bin/activate
  source /home/computer_vision/.venv/bin/activate
+ source /home/computer_vision/.venv/bin/activate
+ source /home/computer_vision/.venv/bin/activate
+ /usr/bin/env /home/computer_vision/.venv/bin/python /home/computer_vision/.vscode-server/extensions/ms-python.debugpy-2026.6.0-linux-x64/bundled/libs/debugpy/adapter/../../debugpy/launcher 52985 -- -m uvicorn main:app --host 0.0.0.0 --port 8000 --reload 
+ cd /home/computer_vision ; /usr/bin/env /home/computer_vision/.venv/bin/python /home/computer_vision/.vscode-server/extensions/ms-python.debugpy-2026.6.0-linux-x64/bundled/libs/debugpy/adapter/../../debugpy/launcher 60647 -- -m uvicorn main:app --host 0.0.0.0 --port 8000 --reload 
+ cd /home/computer_vision ; /usr/bin/env /home/computer_vision/.venv/bin/python /home/computer_vision/.vscode-server/extensions/ms-python.debugpy-2026.6.0-linux-x64/bundled/libs/debugpy/adapter/../../debugpy/launcher 37233 -- -m uvicorn main:app --host 0.0.0.0 --port 8000 --reload 
+ cd /home/computer_vision ; /usr/bin/env /home/computer_vision/.venv/bin/python /home/computer_vision/.vscode-server/extensions/ms-python.debugpy-2026.6.0-linux-x64/bundled/libs/debugpy/adapter/../../debugpy/launcher 56197 -- -m uvicorn main:app --host 0.0.0.0 --port 8000 --reload 
+ cd /home/computer_vision ; /usr/bin/env /home/computer_vision/.venv/bin/python /home/computer_vision/.vscode-server/extensions/ms-python.debugpy-2026.6.0-linux-x64/bundled/libs/debugpy/adapter/../../debugpy/launcher 45027 -- -m uvicorn main:app --host 0.0.0.0 --port 8000 --reload 

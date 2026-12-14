@@ -1,570 +1,1798 @@
-# this files contains the classses for the creation, modification and deletion of the database and its tables
+"""
+Database management module for the computer vision project.
 
-# import required libraries
-from enum import UNIQUE
+This module contains classes responsible for:
+
+1. Database connection management:
+   Establishing and closing connections to the SQLite database.
+
+2. Database operations:
+   Inserting, retrieving, updating, and deleting records
+   using parameterized SQL statements.
+
+3. Transaction management:
+   Managing transactions to ensure that related database
+   operations are committed or rolled back together.
+
+4. Database schema:
+   Creating and initializing the tables used to store
+   experimental data, image information, CamSizer measurements,
+   and CNN training results.
+
+In the soil particle-size distribution (PSD) project,
+this module supports the storage and traceability of
+experimental samples, reference measurements, images,
+preprocessing operations, and trained neural networks.
+"""
+
+# ================================================================
+# REQUIRED LIBRARIES
+# ================================================================
+
+# SQLite database library.
+#
+# Provides functionality for:
+# - Establishing database connections.
+# - Executing SQL statements.
+# - Managing database transactions.
+# - Handling database-specific exceptions.
 import sqlite3
+
+# Import SQLite's base exception class.
+#
+# Used to catch and handle errors raised during
+# database operations and schema creation.
 from sqlite3 import Error
+
+# Import the contextmanager decorator.
+#
+# Allows transaction management through Python's
+# 'with' statement.
+#
+# This is used by the Database.transaction() method
+# to commit operations when successful and roll back
+# changes when an exception occurs.
+from contextlib import contextmanager
 
 
 class Database:
-    
-    # Class' properties
-    _filePath:str=''
-    
-    def __init__(self, dbFile: str)->None:
-        """ create a database connection to the SQLite database specified by db_file
-        :param db_file: database file
-        :return: Connection object or None
+    """
+    Manages SQLite database connections and SQL operations.
+
+    This class provides a centralized interface for database
+    operations in the soil particle-size distribution (PSD)
+    computer vision project.
+
+    Main responsibilities:
+
+    1. Establish and close database connections.
+    2. Execute parameterized SQL queries.
+    3. Insert, update, and delete database records.
+    4. Retrieve database records as dictionaries.
+    5. Manage transactions involving multiple SQL operations.
+    6. Propagate database errors to calling functions.
+
+    The implementation supports explicit transactions to
+    preserve consistency between related database records.
+
+    Each Database instance manages one SQLite connection.
+
+    Args:
+        dbFile (str):
+            Path to the SQLite database file.
+
+    Note:
+        Database connections are not opened automatically.
+
+        Operations require an active connection.
+
+        Database errors are raised rather than silently
+        converted into empty results or failure tuples.
+
+        Individual operations commit automatically when
+        executed outside an explicit transaction.
+
+        Inside a transaction, changes are committed only
+        when the entire transaction succeeds.
+    """
+
+    def __init__(self, dbFile: str) -> None:
         """
-        # stores the path file where the database is located
-        self._filePath=dbFile
+        Initialize the database manager.
 
-        #return nothing
-        return None
-
-    # inserts new items in a table
-    def insertItemsTable(self, query: str, values: tuple = ()) -> tuple:
-        """ Safely insert data into a table using parameterized queries.
-
-        :param query: SQL INSERT statement with placeholders (?)
-        :param values: tuple of values to insert """ 
-
-        try:
-
-            cursor=self.conn.cursor()
-
-            # execute parameterized query
-            cursor.execute(query, values)
-
-            # commit changes
-            self.conn.commit()
-
-            # gets the last rowID and the row count
-            return (cursor.lastrowid, cursor.rowcount)
-
-
-        # catches errors during execution
-        except Error as e:
-
-            # prints errors
-            print(f"Error inserting data: {e}")
-
-            # rolls back to previous state
-            self.conn.rollback()
-
-            # gets the last rowID and the row count
-            return (-1,-1)
-
-    
-    # module to fetch information from the database
-    def fetchInfo(self, statement: str, values: tuple = ()) -> list:
-        try:
-            cursor = self.conn.cursor()
-
-            cursor.execute(statement, values)
-
-            fetchedElement = cursor.fetchall()
-
-            return [dict(row) for row in fetchedElement]
-
-        except Error as e:
-            print(f'Error fetching data: {e}')
-            return []
-
-        
-    
-    # module to update an existing element
-    def updateItem(self, updateStatement:str, Values:tuple)->tuple:
-
-        # opens try block to catch errors
-        try:
-
-            cursor=self.conn.cursor()
-
-            # executes the given statement
-            cursor.execute(updateStatement,Values)
-
-            # commits executed statement
-            self.conn.commit()
-
-            # gets the last rowID and the row count
-            return(-1, cursor.rowcount)
-
-        # catches errors during execution
-        except Error as e:
-
-            # prints the error found
-            print(f'Error updating data: {e}')
-
-            # rolls back to previous state
-            self.conn.rollback()
-
-            # gets the last rowID and the row count
-            return (-1,-1)
-
-
-    # module to open connection to the database
-    def openConnection(self)->None:
-
-        # attempt to connect to the database using the provided file name and print a success message if the connection is successful
-        try:
-            self.conn = sqlite3.connect(self._filePath)
-            self.conn.execute("PRAGMA foreign_keys = ON;")
-            self.conn.row_factory = sqlite3.Row
-
-        # catches any errors that occur during the connection process and print the error message
-        except Error as e:
-            print(e)
-
-        # returns none
-        return None
-
-    # module to close connections to the database
-    def closeConnection(self)->None:
-        """ close the database connection
+        Args:
+            dbFile (str):
+                Path to the SQLite database file.
         """
-        if self.conn:
-            self.conn.close()
-            self.conn=None
 
-        # return nothing
-        return None
-    
-    def fetchLastID(self, tableName: str, idColumn: str):
+        # Store the database file location.
+        self._filePath = dbFile
+
+        # Initialize the connection reference.
+        # No connection is established at this stage.
+        self.conn = None
+
+        # Track whether an explicit transaction is active.
+        self._inTransaction = False
+
+    # =========================================================
+    # CONNECTION MANAGEMENT
+    # =========================================================
+
+    def openConnection(self) -> None:
+        """
+        Establish a connection to the SQLite database.
+
+        The connection is configured to:
+
+        - Enforce foreign key constraints.
+        - Return query results as sqlite3.Row objects.
+        - Wait up to 30 seconds when the database is locked.
+
+        Raises:
+            sqlite3.Error:
+                If the database connection cannot be established.
+        """
+
+        # Avoid opening another connection when one
+        # is already active.
+        if self.conn is not None:
+            return
+
+        # Establish the SQLite connection.
+        self.conn = sqlite3.connect(
+            self._filePath,
+            timeout=30.0
+        )
+
         try:
-            self.openConnection()
 
-            result = self.fetchInfo(
-                f"SELECT MAX({idColumn}) as id FROM {tableName}"
+            # Enable foreign key constraint enforcement.
+            self.conn.execute(
+                "PRAGMA foreign_keys = ON;"
             )
 
-            self.closeConnection()
+            # Configure database queries to return rows
+            # that can be accessed using column names.
+            self.conn.row_factory = sqlite3.Row
 
-            if result and result[0]["id"] is not None:
-                return result[0]["id"]
+            # Configure SQLite to wait when the database
+            # is temporarily locked by another connection.
+            self.conn.execute(
+                "PRAGMA busy_timeout = 30000;"
+            )
 
-            return None
+        except Exception:
 
-        except Exception as e:
-            print(f"Error fetching last ID from {tableName}: {e}")
-            return None
-        
-    def executeStatement(self, statement: str, values: tuple = ()) -> tuple:
+            # Close the connection if configuration fails.
+            self.conn.close()
+            self.conn = None
+
+            raise
+
+    def closeConnection(self) -> None:
+        """
+        Close the active database connection.
+
+        An active transaction is rolled back before
+        closing the connection.
+
+        Returns:
+            None
+        """
+
+        if self.conn is not None:
+
+            try:
+
+                # Roll back uncommitted changes.
+                if self.conn.in_transaction:
+                    self.conn.rollback()
+
+            finally:
+
+                # Release the database connection.
+                self.conn.close()
+
+                # Reset connection and transaction state.
+                self.conn = None
+                self._inTransaction = False
+
+    # =========================================================
+    # INTERNAL UTILITIES
+    # =========================================================
+
+    def _getConnection(self) -> sqlite3.Connection:
+        """
+        Retrieve the active database connection.
+
+        Returns:
+            sqlite3.Connection:
+                Active SQLite connection.
+
+        Raises:
+            RuntimeError:
+                If no database connection is available.
+        """
+
+        if self.conn is None:
+            raise RuntimeError(
+                "Database connection is not open."
+            )
+
+        return self.conn
+
+    def _execute(
+        self,
+        statement: str,
+        values: tuple = ()
+    ) -> sqlite3.Cursor:
+        """
+        Execute a parameterized SQL statement.
+
+        This internal method centralizes SQL execution
+        and transaction handling.
+
+        Args:
+            statement (str):
+                SQL statement to execute.
+
+            values (tuple):
+                Values associated with SQL placeholders.
+
+        Returns:
+            sqlite3.Cursor:
+                Cursor containing the execution result.
+
+        Note:
+            Changes are committed automatically when
+            no explicit transaction is active.
+
+            Inside an explicit transaction, the commit
+            is deferred until the transaction completes.
+        """
+
+        conn = self._getConnection()
 
         try:
 
-            cursor = self.conn.cursor()
+            # Execute the SQL statement.
+            cursor = conn.execute(
+                statement,
+                values
+            )
 
-            cursor.execute(statement, values)
+            # Commit only when an explicit transaction
+            # is not active.
+            if not self._inTransaction:
+                conn.commit()
 
-            self.conn.commit()
+            return cursor
 
-            return (-1, cursor.rowcount)
+        except sqlite3.Error:
 
-        except Error as e:
+            # Roll back standalone operations.
+            #
+            # When an explicit transaction is active,
+            # the transaction manager handles rollback.
+            if not self._inTransaction:
+                conn.rollback()
 
-            print(f"Error executing statement: {e}")
+            # Propagate the original SQLite exception.
+            raise
 
-            self.conn.rollback()
+    # =========================================================
+    # TRANSACTION MANAGEMENT
+    # =========================================================
 
-            return (-1, -1)
-    
-# class to create the tables
-class Schema(Database):
-
-    # creates the tables in the database
-    # creates all the tables necessary for running this project. The database table relations can be seen in the document
-    # Datenbak - Class Diagram.png
-     
-    def __init__(self, dbFile: str)->None:
-        super().__init__(dbFile)
-
-        # opens the connection
-        self.openConnection()
-
-        # creates the tables in the database
-        self.__createTables(self.TableSchemaRawData())
-        self.__createTables(self.TableSchemaDerivedArtifacts())
-        self.__createTables(self.TableSchemaModel())
-
-        # closes connection
-        self.closeConnection()
-
-    # creates the tables in the database
-    def __createTables(self, tableStatements:list)->None:
-        """ create tables in the database using the provided SQL statements
-        :param tableStatements: list of SQL statements for creating tables
+    @contextmanager
+    def transaction(self):
         """
-        # opens a try block to catch errors
+        Execute multiple database operations atomically.
+
+        All operations inside the transaction are committed
+        together if they succeed.
+
+        If an exception occurs, all uncommitted changes
+        within the transaction are rolled back.
+
+        Example:
+            with db.transaction():
+
+                db.insertItemsTable(
+                    "INSERT INTO Dataset (...) VALUES (...)",
+                    (...)
+                )
+
+                db.insertItemsTable(
+                    "INSERT INTO PreparedSample (...) VALUES (...)",
+                    (...)
+                )
+
+        Raises:
+            RuntimeError:
+                If a nested transaction is attempted.
+
+            sqlite3.Error:
+                If transaction initialization or execution fails.
+
+        Note:
+            Nested transactions are not supported.
+
+            The transaction covers SQLite operations only.
+            Filesystem operations require separate handling.
+        """
+
+        conn = self._getConnection()
+
+        # Prevent accidental nested transactions.
+        if self._inTransaction:
+            raise RuntimeError(
+                "Nested transactions are not supported."
+            )
+
+        # Prevent starting a managed transaction while
+        # another SQLite transaction is already active.
+        if conn.in_transaction:
+            raise RuntimeError(
+                "A database transaction is already active."
+            )
+
+        # Start an explicit transaction.
+        #
+        # BEGIN IMMEDIATE obtains the write reservation
+        # before executing the transaction's statements.
+        conn.execute("BEGIN IMMEDIATE;")
+
+        self._inTransaction = True
+
         try:
 
-            # creates a cursor object to execute SQL statements
-            cursor=self.conn.cursor()
+            # Execute the operations inside the with block.
+            yield self
 
-            # executes each statement in the provided list of table creation statements
-            for statement in tableStatements:
-                cursor.execute(statement)
+            # Commit all changes if every operation succeeds.
+            conn.commit()
 
-            # commits changes to the database
-            self.conn.commit()
+        except Exception:
 
-        # catches any errors that occur during the table creation process and print the error message
-        except Error as e:
-            print(f"Error creating tables: {e}")
+            # Roll back all uncommitted changes if
+            # any operation fails.
+            conn.rollback()
 
-        # returns none
-        return None
-
-    @staticmethod
-    def TableSchemaRawData()->list:
-        """ create a table from the create_table_sql statement
-        :return: list of SQL statements for creating tables 
-        """
-        # defines the sql-command for the creation of the table Dataset
-        dataset="CREATE TABLE IF NOT EXISTS Dataset (DatasetID INTEGER PRIMARY KEY, ProjectName TEXT NOT NULL, MaterialType TEXT NOT NULL,"\
-        "Created DATE, Description TEXT NOT NULL, UNIQUE (ProjectName, MaterialType, Created, Description));"
-
-        # defines the sql-command for the creation of the table CameraInfo
-        cameraInfo= "CREATE TABLE IF NOT EXISTS CameraInfo (CameraInfoID INTEGER PRIMARY KEY, Manufacturer TEXT NOT NULL," \
-        "CameraModel TEXT NOT NULL, ISO TEXT NOT NULL, Focus TEXT NOT NULL, ExposureTime TEXT NOT NULL, FlashMode TEXT NOT NULL,"\
-        "FocalLength INTEGER NOT NULL, Objective TEXT NOT NULL, Extension TEXT NOT NULL, UNIQUE(Manufacturer, CameraModel, ISO," \
-        "Focus, ExposureTime, FlashMode, FocalLength, Objective, Extension));"
-
-        # defines the table for the creation of the table Sample
-        sample="CREATE TABLE IF NOT EXISTS Sample (SampleID INTEGER PRIMARY KEY, " \
-        "Label TEXT NOT NULL,  FilePath TEXT NOT NULL," \
-        "CaptureTime DATE NOT NULL, CameraInfoID INTEGER NOT NULL," \
-        "DatasetID INTEGER NOT NULL, MaterialTypeID INTEGER NOT NULL, TFRecordingID INTEGER," \
-        "UNIQUE (CaptureTime, DatasetID, CameraInfoID),"\
-        "FOREIGN KEY(CameraInfoID) REFERENCES CameraInfo(CameraInfoID) ON DELETE CASCADE ON UPDATE CASCADE," \
-        "FOREIGN KEY(DatasetID) REFERENCES Dataset(datasetID) ON DELETE CASCADE ON UPDATE CASCADE," \
-        "FOREIGN KEY(MaterialTypeID) REFERENCES MaterialType(MaterialTypeID) ON DELETE CASCADE ON UPDATE CASCADE," \
-        "FOREIGN KEY(TFRecordingID) REFERENCES TFRecording(TFRecordingID));"
-        
-        # defines the sql-command for the creation of the table MaterialType
-        materialType="CREATE TABLE IF NOT EXISTS MaterialType (MaterialTypeID INTEGER PRIMARY KEY, mm0063 REAL, " \
-        "mm0125 REAL, mm0250 REAL, mm0400 REAL, mm0500 REAL, mm1000 REAL, mm2000 REAL, mm4000 REAL," \
-        "mm8000 REAL, mm1600 REAL, mm3200 REAL, UNIQUE (mm0063, mm0125, mm0250, mm0400, mm0500,"\
-        "mm1000, mm2000, mm4000, mm8000, mm1600, mm3200));"
-        
-        # defines the sql-command for the creation of the table TFRecording
-        TFRecording="CREATE TABLE IF NOT EXISTS TFRecording (TFRecordingID INTEGER PRIMARY KEY, Label TEXT NOT NULL, FilePath TEXT NOT NULL," \
-        "UNIQUE(Label, FilePath));"
-        
-        # returns the list of tables to be created
-        return  [dataset, cameraInfo, materialType, TFRecording, sample]
-    
-    @staticmethod
-    def TableSchemaDerivedArtifacts()->list:
-        """ create a table from the create_table_sql statement
-        :return: list of SQL statements for creating tables
-        """
-    
-        # defines the sql-command for the creation of the table JunctionPre
-        JunctionPre="CREATE TABLE IF NOT EXISTS JunctionPre (JunctionPreID INTEGER PRIMARY KEY, TFRecordingID INTEGER NOT NULL, " \
-        "PreprocessingID INTEGER NOT NULL, UNIQUE(TFRecordingID, PreprocessingID), " \
-        "FOREIGN KEY(TFRecordingID) REFERENCES TFRecording(TFRecordingID) ON DELETE CASCADE ON UPDATE CASCADE, " \
-        "FOREIGN KEY(PreprocessingID) REFERENCES Preprocessing(PreprocessingID) ON DELETE CASCADE ON UPDATE CASCADE);"
-
-        # defines the sql- statement for the creation of the table Preprocessing
-        Preprocessing="CREATE TABLE IF NOT EXISTS Preprocessing (PreprocessingID INTEGER PRIMARY KEY, PreprocessingType TEXT NOT NULL, " \
-        "FilePath TEXT NOT NULL, Label TEXT NOT NULL, UNIQUE(PreprocessingType, FilePath, Label));"
-
-        # defines the sql- statement for the creation of the table JunctionAugmentation
-        JunctionAugmentation="CREATE TABLE IF NOT EXISTS JunctionAugmentation ( JunctionAugID INTEGER PRIMARY KEY," \
-        "PreprocessingID INTEGER NOT NULL, AugmentationID INTEGER NOT NULL, UNIQUE(PreprocessingID, AugmentationID)," \
-        "FOREIGN KEY(PreprocessingID) REFERENCES Preprocessing(PreprocessingID) ON DELETE CASCADE ON UPDATE CASCADE,   " \
-        "FOREIGN KEY(AugmentationID) REFERENCES Augmentation(AugmentationID) ON DELETE CASCADE ON UPDATE CASCADE);"
-
-        # defines the sql-command for the creation of the table Augmentation
-        Augmentation="CREATE TABLE IF NOT EXISTS Augmentation (AugmentationID INTEGER PRIMARY KEY, Method TEXT NOT NULL, " \
-        "FilePath TEXT NOT NULL, UNIQUE(Method, FilePath));" 
-
-        # returns the list of tables to be created
-        return [Preprocessing, JunctionPre, Augmentation, JunctionAugmentation]
-
-    @staticmethod
-    def TableSchemaModel()->list:
-        """ create a table from the create_table_sql statement
-        :return: list of SQL statements for creating tables
-        """
-        
-        # defines the sql-command for the creation of the table DatasetSplit        
-        DatasetSplit= """CREATE TABLE IF NOT EXISTS DatasetSplit(DatasetSplitID INTEGER PRIMARY KEY, ModelVersionID INTEGER NOT NULL, DatasetID INTEGER NOT NULL,
-        PreprocessingID INTEGER NOT NULL, SplitType TEXT NOT NULL,FOREIGN KEY(ModelVersionID) REFERENCES ModelVersion(ModelVersionID) ON DELETE CASCADE ON UPDATE CASCADE,
-        FOREIGN KEY(DatasetID) REFERENCES Dataset(DatasetID) ON DELETE CASCADE ON UPDATE CASCADE,
-        FOREIGN KEY(PreprocessingID) REFERENCES Preprocessing(PreprocessingID) ON DELETE CASCADE ON UPDATE CASCADE);"""
-
-        # defines the sql-command for the creation of the table Model
-        model= """CREATE TABLE IF NOT EXISTS Model(ModelID INTEGER PRIMARY KEY, ModelName TEXT NOT NULL UNIQUE, TrainingStatus TEXT NOT NULL, CreatedAt DATE NOT NULL);"""
-
-        # defines the sql-command for the creation of the table ModelVersion
-        modelVersion="""CREATE TABLE IF NOT EXISTS ModelVersion(ModelVersionID INTEGER PRIMARY KEY,
-        ModelID INTEGER NOT NULL, ModelVersion INTEGER NOT NULL, CreatedAt DATE NOT NULL, ModelMetricID INTEGER, HyperparameterID INTEGER,
-        ModelWeightsID INTEGER, UNIQUE(ModelID, ModelVersion), FOREIGN KEY(ModelID) REFERENCES Model(ModelID) ON DELETE CASCADE ON UPDATE CASCADE,
-        FOREIGN KEY(ModelMetricID) REFERENCES ModelMetric(ModelMetricID) ON DELETE CASCADE ON UPDATE CASCADE,
-        FOREIGN KEY(HyperparameterID) REFERENCES Hyperparameter(HyperparameterID) ON DELETE CASCADE ON UPDATE CASCADE,
-        FOREIGN KEY(ModelWeightsID) REFERENCES ModelWeights(ModelWeightsID) ON DELETE CASCADE ON UPDATE CASCADE);"""
-
-        # defines the sql-command for the creation of the table ModelMetric
-        modelMetric="CREATE TABLE IF NOT EXISTS ModelMetric (ModelMetricID INTEGER PRIMARY KEY, MSE REAL, r2 REAL, " \
-        "loss REAL, UNIQUE(MSE, r2, loss));"
-
-        # defines the sql-command for the creation of the table Hyperparameter
-        Hyperparameter= "CREATE TABLE IF NOT EXISTS Hyperparameter (HyperparameterID INTEGER PRIMARY KEY, Hyperparameters TEXT, UNIQUE(Hyperparameters));"
-
-        # defines the sql-command for the creation of the table ModelWeights
-        modelWeights= "CREATE TABLE IF NOT EXISTS ModelWeights(ModelWeightsID INTEGER PRIMARY KEY, ModelWeightsPath TEXT, UNIQUE(ModelWeightsPath));"
-
-        # returns the list of tables to be created
-        return [modelMetric, Hyperparameter, modelWeights, model, modelVersion, DatasetSplit]
-
-# class to check if the data to be added to the database already exists in the database.
-class DataChecker(Database):
-
-    # checks if the data to be added to the database already exists in the database
-    def checkData(self, query: str, values: tuple = ()) -> bool:
-        """ Safely check if data exists in a table using parameterized queries.
-
-        :param query: SQL SELECT statement with placeholders (?)
-        :param values: tuple of values to check
-        :return: True if data exists, False otherwise """ 
-
-        try:
-            # open connection
-            self.openConnection()
-
-            cursor=self.conn.cursor()
-
-            # execute parameterized query
-            cursor.execute(query, values)
-
-            # fetch one result
-            result = cursor.fetchone()
-
-            # return True if result is not None, False otherwise
-            return result is not None
-
-        # catches errors during execution
-        except Error as e:
-
-            # prints errors
-            print(f"Error checking data: {e}")
-
-            # rolls back to previous state
-            self.conn.rollback()
-
-            return False
+            raise
 
         finally:
 
-            # always close connection
+            # Reset transaction state.
+            self._inTransaction = False
+
+    # =========================================================
+    # DATA INSERTION
+    # =========================================================
+
+    def insertItemsTable(
+        self,
+        query: str,
+        values: tuple = ()
+    ) -> tuple:
+        """
+        Insert a record into a database table.
+
+        Args:
+            query (str):
+                Parameterized SQL INSERT statement.
+
+            values (tuple):
+                Values associated with the SQL placeholders.
+
+        Returns:
+            tuple:
+                (lastrowid, rowcount)
+
+        Raises:
+            sqlite3.Error:
+                If insertion fails.
+
+        Note:
+            lastrowid identifies the record inserted
+            by this operation on this connection.
+        """
+
+        cursor = self._execute(
+            statement=query,
+            values=values
+        )
+
+        return (
+            cursor.lastrowid,
+            cursor.rowcount
+        )
+
+    # =========================================================
+    # DATA RETRIEVAL
+    # =========================================================
+
+    def fetchInfo(
+        self,
+        statement: str,
+        values: tuple = ()
+    ) -> list[dict]:
+        """
+        Retrieve records from the database.
+
+        Args:
+            statement (str):
+                Parameterized SQL SELECT statement.
+
+            values (tuple):
+                Values associated with the SQL placeholders.
+
+        Returns:
+            list[dict]:
+                Retrieved records represented as dictionaries.
+
+                Returns an empty list only when the query
+                executes successfully but returns no records.
+
+        Raises:
+            sqlite3.Error:
+                If the SQL query fails.
+        """
+
+        conn = self._getConnection()
+
+        # Execute the query.
+        cursor = conn.execute(
+            statement,
+            values
+        )
+
+        # Retrieve all matching records.
+        records = cursor.fetchall()
+
+        # Convert SQLite rows into dictionaries.
+        return [
+            dict(record)
+            for record in records
+        ]
+
+    # =========================================================
+    # DATA MODIFICATION
+    # =========================================================
+
+    def updateItem(
+        self,
+        updateStatement: str,
+        Values: tuple
+    ) -> tuple:
+        """
+        Update existing database records.
+
+        Args:
+            updateStatement (str):
+                Parameterized SQL UPDATE statement.
+
+            Values (tuple):
+                Values associated with SQL placeholders.
+
+        Returns:
+            tuple:
+                (-1, rowcount)
+
+        Raises:
+            sqlite3.Error:
+                If the update fails.
+        """
+
+        cursor = self._execute(
+            statement=updateStatement,
+            values=Values
+        )
+
+        return (
+            -1,
+            cursor.rowcount
+        )
+
+    # =========================================================
+    # GENERAL SQL EXECUTION
+    # =========================================================
+
+    def executeStatement(
+        self,
+        statement: str,
+        values: tuple = ()
+    ) -> tuple:
+        """
+        Execute a general SQL statement.
+
+        Supports operations such as:
+
+        - INSERT.
+        - UPDATE.
+        - DELETE.
+        - Other SQL statements supported by SQLite.
+
+        Args:
+            statement (str):
+                SQL statement to execute.
+
+            values (tuple):
+                Values associated with SQL placeholders.
+
+        Returns:
+            tuple:
+                (lastrowid, rowcount)
+
+        Raises:
+            sqlite3.Error:
+                If execution fails.
+
+        Note:
+            Unlike the original implementation,
+            this method returns the actual lastrowid.
+        """
+
+        cursor = self._execute(
+            statement=statement,
+            values=values
+        )
+
+        return (
+            cursor.lastrowid,
+            cursor.rowcount
+        )
+    
+class Schema(Database):
+    """
+    Creates and initializes the SQLite database schema used
+    in the soil particle-size distribution (PSD) project.
+
+    The database is organized into three groups:
+
+    1. Raw experimental data:
+       - Dataset
+       - PreparedSample
+       - CameraInfo
+       - MaterialType
+       - TFRecording
+       - Sample
+       - CamSizerMeasurement
+       - CamSizerDistribution
+       - CamSizerVariability
+
+    2. Derived image data:
+       - Preprocessing
+       - JunctionPre
+       - Augmentation
+       - JunctionAugmentation
+
+    3. CNN experiments:
+       - Model
+       - ModelVersion
+       - ModelMetric
+       - Hyperparameter
+       - ModelWeights
+       - DatasetSplit
+
+    The database supports traceability between:
+
+    - Prepared soil mixtures.
+    - Nominal particle-size distributions.
+    - CamSizer surface measurements.
+    - Experimental photographs.
+    - Preprocessed and augmented images.
+    - CNN training configurations.
+    - Model predictions and evaluation results.
+
+    Args:
+        dbFile (str):
+            Path to the SQLite database file.
+
+    Note:
+        Tables are created using CREATE TABLE IF NOT EXISTS.
+
+        Existing tables are not automatically modified when
+        their definitions differ from the current schema.
+    """
+
+    def __init__(self, dbFile: str) -> None:
+        """
+        Initialize the database schema.
+
+        Opens the database connection, creates the required
+        tables, and closes the connection.
+
+        Args:
+            dbFile (str):
+                Path to the SQLite database file.
+        """
+
+        # Initialize the parent Database class.
+        super().__init__(dbFile)
+
+        # Open the SQLite database connection.
+        self.openConnection()
+
+        try:
+
+            # Create tables containing experimental data,
+            # prepared samples, and CamSizer measurements.
+            self.__createTables(
+                self.TableSchemaRawData()
+            )
+
+            # Create tables containing preprocessing
+            # and augmentation information.
+            self.__createTables(
+                self.TableSchemaDerivedArtifacts()
+            )
+
+            # Create tables containing CNN architectures,
+            # training configurations, and results.
+            self.__createTables(
+                self.TableSchemaModel()
+            )
+
+        finally:
+
+            # Ensure that the connection is closed,
+            # including when table creation fails.
             self.closeConnection()
 
+    # =========================================================
+    # INTERNAL UTILITIES
+    # =========================================================
 
-# class for the table CameraInfo
-class CameraInfoTable(Database):
+    def __createTables(self, tableStatements: list) -> None:
+        """
+        Execute SQL statements to create database tables.
+
+        Args:
+            tableStatements (list):
+                List of SQL CREATE TABLE statements.
+
+        Returns:
+            None
+
+        Raises:
+            sqlite3.Error:
+                If an SQL statement fails.
+
+        Note:
+            Changes are committed after all statements
+            in the supplied group execute successfully.
+
+            If an error occurs, the transaction is rolled back
+            and the exception is propagated to the caller.
+        """
+
+        try:
+
+            # Create a database cursor.
+            cursor = self.conn.cursor()
+
+            # Execute each SQL statement.
+            for statement in tableStatements:
+                cursor.execute(statement)
+
+            # Commit the schema changes.
+            self.conn.commit()
+
+        except Error as e:
+
+            # Roll back the current transaction.
+            self.conn.rollback()
+
+            # Report the error.
+            print(f"Error creating tables: {e}")
+
+            # Propagate the error instead of silently
+            # continuing with an incomplete schema.
+            raise
+
+    # =========================================================
+    # RAW EXPERIMENTAL DATA TABLES
+    # =========================================================
+
+    @staticmethod
+    def TableSchemaRawData() -> list:
+        """
+        Define tables for experimental data and CamSizer results.
+
+        The tables store:
+
+        - Experimental datasets.
+        - Physically prepared soil mixtures.
+        - Camera acquisition information.
+        - Nominal PSD reference values.
+        - Original photographs.
+        - Raw TFRecords.
+        - CamSizer surface measurements.
+        - CamSizer particle-size distributions.
+        - Derived surface variability statistics.
+
+        Returns:
+            list:
+                SQL statements for creating the raw data tables.
+        """
+
+        # -----------------------------------------------------
+        # 1. DATASET
+        # -----------------------------------------------------
+
+        # Stores general information about experimental datasets.
+        #
+        # DatasetID:
+        # Unique identifier of the dataset.
+        #
+        # ProjectName:
+        # Name of the research project.
+        #
+        # MaterialType:
+        # Material category, such as sand, gravel, or mixture.
+        #
+        # Created:
+        # Dataset creation date.
+        #
+        # Description:
+        # Additional information about the dataset.
+
+        dataset = """
+            CREATE TABLE IF NOT EXISTS Dataset (
+                DatasetID INTEGER PRIMARY KEY,
+                ProjectName TEXT NOT NULL,
+                MaterialType TEXT NOT NULL,
+                Created DATE,
+                Description TEXT NOT NULL,
+
+                UNIQUE (
+                    ProjectName,
+                    MaterialType,
+                    Created,
+                    Description
+                )
+            );
+        """
+
+        # -----------------------------------------------------
+        # 2. PREPARED SAMPLE
+        # -----------------------------------------------------
+
+        # Identifies each physically prepared soil mixture.
+        #
+        # This table distinguishes the physical experimental
+        # mixture from its photographs and measurements.
+        #
+        # One prepared mixture may be associated with:
+        #
+        # - Multiple photographs.
+        # - Four CamSizer surface measurements.
+        # - Multiple image tiles.
+        # - Multiple augmented images.
+        #
+        # PreparedSampleID:
+        # Unique identifier of the physical mixture.
+        #
+        # DatasetID:
+        # Dataset to which the mixture belongs.
+        #
+        # SampleLabel:
+        # Identifier assigned to the prepared mixture.
+        #
+        # PreparationDate:
+        # Date of mixture preparation.
+        #
+        # Description:
+        # Additional information about preparation.
+
+        preparedSamples = """
+            CREATE TABLE IF NOT EXISTS PreparedSample (
+                PreparedSampleID INTEGER PRIMARY KEY,
+                DatasetID INTEGER NOT NULL,
+                SampleLabel TEXT NOT NULL UNIQUE,
+                PreparationDate TEXT,
+                Description TEXT,
+
+                FOREIGN KEY (DatasetID)
+                    REFERENCES Dataset(DatasetID)
+            );
+        """
+
+        # -----------------------------------------------------
+        # 3. CAMERA INFORMATION
+        # -----------------------------------------------------
+
+        # Stores camera equipment and acquisition settings.
+        #
+        # CameraInfoID:
+        # Unique identifier of the camera configuration.
+        #
+        # The remaining columns describe the equipment
+        # and settings associated with image acquisition.
+
+        cameraInfo = """
+            CREATE TABLE IF NOT EXISTS CameraInfo (
+                CameraInfoID INTEGER PRIMARY KEY,
+                Manufacturer TEXT NOT NULL,
+                CameraModel TEXT NOT NULL,
+                ISO TEXT NOT NULL,
+                Focus TEXT NOT NULL,
+                ExposureTime TEXT NOT NULL,
+                FlashMode TEXT NOT NULL,
+                FocalLength INTEGER NOT NULL,
+                Objective TEXT NOT NULL,
+                Extension TEXT NOT NULL,
+
+                UNIQUE (
+                    Manufacturer,
+                    CameraModel,
+                    ISO,
+                    Focus,
+                    ExposureTime,
+                    FlashMode,
+                    FocalLength,
+                    Objective,
+                    Extension
+                )
+            );
+        """
+
+        # -----------------------------------------------------
+        # 4. MATERIAL TYPE
+        # -----------------------------------------------------
+
+        # Stores reference PSD values associated with
+        # the experimental soil samples.
+        #
+        # The columns represent the grain-size fractions
+        # defined in the existing project database.
+        #
+        # These values should remain distinguishable from
+        # the CamSizer surface measurements.
+        #
+        # In particular, the nominal mixture composition
+        # should not be automatically replaced by the
+        # mean of the four CamSizer measurements.
+
+        materialType = """
+            CREATE TABLE IF NOT EXISTS MaterialType (
+                MaterialTypeID INTEGER PRIMARY KEY,
+                mm0063 REAL,
+                mm0125 REAL,
+                mm0250 REAL,
+                mm0400 REAL,
+                mm0500 REAL,
+                mm1000 REAL,
+                mm2000 REAL,
+                mm4000 REAL,
+                mm8000 REAL,
+                mm1600 REAL,
+                mm3200 REAL,
+
+                UNIQUE (
+                    mm0063,
+                    mm0125,
+                    mm0250,
+                    mm0400,
+                    mm0500,
+                    mm1000,
+                    mm2000,
+                    mm4000,
+                    mm8000,
+                    mm1600,
+                    mm3200
+                )
+            );
+        """
+
+        # -----------------------------------------------------
+        # 5. TFRECORDING
+        # -----------------------------------------------------
+
+        # Stores references to serialized image records.
+        #
+        # TFRecordingID:
+        # Unique identifier of the TFRecord.
+        #
+        # Label:
+        # Identifier associated with the image.
+        #
+        # FilePath:
+        # Filesystem location of the TFRecord.
+
+        TFRecording = """
+            CREATE TABLE IF NOT EXISTS TFRecording (
+                TFRecordingID INTEGER PRIMARY KEY,
+                Label TEXT NOT NULL,
+                FilePath TEXT NOT NULL,
+
+                UNIQUE (
+                    Label,
+                    FilePath
+                )
+            );
+        """
+
+        # -----------------------------------------------------
+        # 6. SAMPLE
+        # -----------------------------------------------------
+
+        # Stores individual photographs and their metadata.
+        #
+        # SampleID:
+        # Unique identifier of the photograph record.
+        #
+        # PreparedSampleID:
+        # Identifies the physical mixture represented
+        # by the photograph.
+        #
+        # Multiple photographs may reference the same
+        # PreparedSampleID.
+        #
+        # MaterialTypeID:
+        # References the nominal PSD information.
+        #
+        # TFRecordingID:
+        # References the corresponding serialized image.
+        #
+        # PreparedSampleID is currently nullable to preserve
+        # compatibility with the existing registration workflow.
+
+        sample = """
+            CREATE TABLE IF NOT EXISTS Sample (
+                SampleID INTEGER PRIMARY KEY,
+                Label TEXT NOT NULL,
+                FilePath TEXT NOT NULL,
+                CaptureTime DATE NOT NULL,
+                CameraInfoID INTEGER NOT NULL,
+                DatasetID INTEGER NOT NULL,
+                MaterialTypeID INTEGER NOT NULL,
+                TFRecordingID INTEGER,
+                PreparedSampleID INTEGER,
+
+                UNIQUE (
+                    CaptureTime,
+                    DatasetID,
+                    CameraInfoID
+                ),
+
+                FOREIGN KEY (CameraInfoID)
+                    REFERENCES CameraInfo(CameraInfoID)
+                    ON DELETE CASCADE
+                    ON UPDATE CASCADE,
+
+                FOREIGN KEY (DatasetID)
+                    REFERENCES Dataset(DatasetID)
+                    ON DELETE CASCADE
+                    ON UPDATE CASCADE,
+
+                FOREIGN KEY (MaterialTypeID)
+                    REFERENCES MaterialType(MaterialTypeID)
+                    ON DELETE CASCADE
+                    ON UPDATE CASCADE,
+
+                FOREIGN KEY (TFRecordingID)
+                    REFERENCES TFRecording(TFRecordingID),
+
+                FOREIGN KEY (PreparedSampleID)
+                    REFERENCES PreparedSample(PreparedSampleID)
+            );
+        """
+
+        # -----------------------------------------------------
+        # 7. CAMSIZER MEASUREMENT
+        # -----------------------------------------------------
+
+        # Stores metadata for each CamSizer measurement.
+        #
+        # Each prepared mixture is expected to have four
+        # surface measurements used to investigate
+        # homogenization and surface variability.
+        #
+        # CamSizerMeasurementID:
+        # Unique identifier of the measurement.
+        #
+        # PreparedSampleID:
+        # Identifies the physical mixture from which
+        # the surface subsample was collected.
+        #
+        # ReplicateNumber:
+        # Identifies the measurement within the group
+        # of four measurements.
+        #
+        # This number is independent of the counter
+        # contained in the original CamSizer filename.
+        #
+        # FileName:
+        # Original CamSizer filename.
+        #
+        # FilePath:
+        # Location of the original measurement file.
+        #
+        # MeasurementType:
+        # Identifier of the CamSizer measurement configuration
+        # or distribution basis.
+        #
+        # UNIQUE:
+        # Prevents duplicate replicate numbers for the
+        # same prepared sample.
+
+        camSizerMeasurements = """
+            CREATE TABLE IF NOT EXISTS CamSizerMeasurement (
+                CamSizerMeasurementID INTEGER PRIMARY KEY,
+                PreparedSampleID INTEGER NOT NULL,
+                ReplicateNumber INTEGER NOT NULL,
+                FileName TEXT NOT NULL,
+                FilePath TEXT NOT NULL,
+                MeasurementDate TEXT,
+                MeasurementTime TEXT,
+                MeasurementType TEXT,
+
+                FOREIGN KEY (PreparedSampleID)
+                    REFERENCES PreparedSample(PreparedSampleID),
+
+                UNIQUE (
+                    PreparedSampleID,
+                    ReplicateNumber
+                ),
+
+                UNIQUE (FilePath)
+            );
+        """
+
+        # -----------------------------------------------------
+        # 8. CAMSIZER DISTRIBUTION
+        # -----------------------------------------------------
+
+        # Stores the particle-size distribution measured
+        # during each CamSizer analysis.
+        #
+        # Each row represents one grain-size interval.
+        #
+        # CamSizerMeasurementID:
+        # Identifies the corresponding CamSizer measurement.
+        #
+        # LowerSize:
+        # Lower boundary of the grain-size interval in µm.
+        #
+        # UpperSize:
+        # Upper boundary of the grain-size interval in µm.
+        #
+        # p3:
+        # Interval percentage reported by CamSizer.
+        #
+        # Q3:
+        # Cumulative percentage reported by CamSizer.
+        #
+        # SPHT3:
+        # Particle sphericity descriptor.
+        #
+        # Symm3:
+        # Particle symmetry descriptor.
+        #
+        # BL3:
+        # Breadth-to-length descriptor.
+        #
+        # PDN:
+        # Particle-count-related value reported in the file.
+        #
+        # The interpretation of p3 and Q3 depends on
+        # the selected CamSizer measurement basis.
+        #
+        # These values must not automatically be treated
+        # as equivalent to the nominal mass fractions.
+
+        camSizerDistribution = """
+            CREATE TABLE IF NOT EXISTS CamSizerDistribution (
+                DistributionID INTEGER PRIMARY KEY,
+                CamSizerMeasurementID INTEGER NOT NULL,
+                LowerSize REAL NOT NULL,
+                UpperSize REAL NOT NULL,
+                p3 REAL,
+                Q3 REAL,
+                SPHT3 REAL,
+                Symm3 REAL,
+                BL3 REAL,
+                PDN INTEGER,
+
+                FOREIGN KEY (CamSizerMeasurementID)
+                    REFERENCES CamSizerMeasurement(
+                        CamSizerMeasurementID
+                    ),
+
+                UNIQUE (
+                    CamSizerMeasurementID,
+                    LowerSize,
+                    UpperSize
+                )
+            );
+        """
+
+        # -----------------------------------------------------
+        # 9. CAMSIZER VARIABILITY
+        # -----------------------------------------------------
+
+        # Stores derived statistics calculated from the
+        # CamSizer measurements of each prepared mixture.
+        #
+        # These statistics describe the observed variability
+        # between surface subsamples.
+        #
+        # They should not automatically be interpreted
+        # as the expected CNN prediction error.
+        #
+        # PreparedSampleID:
+        # Identifies the physical mixture.
+        #
+        # LowerSize and UpperSize:
+        # Grain-size interval boundaries in µm.
+        #
+        # MeanFraction:
+        # Mean measured fraction across the available replicates.
+        #
+        # StandardDeviation:
+        # Standard deviation between measurements.
+        #
+        # MinimumFraction and MaximumFraction:
+        # Minimum and maximum measured values.
+        #
+        # NumberOfMeasurements:
+        # Number of measurements included in the calculation.
+        #
+        # The original CamSizer measurements remain available
+        # so that these statistics can be recalculated.
+
+        camSizerVariability = """
+            CREATE TABLE IF NOT EXISTS CamSizerVariability (
+                VariabilityID INTEGER PRIMARY KEY,
+                PreparedSampleID INTEGER NOT NULL,
+                LowerSize REAL NOT NULL,
+                UpperSize REAL NOT NULL,
+                MeanFraction REAL,
+                StandardDeviation REAL,
+                MinimumFraction REAL,
+                MaximumFraction REAL,
+                NumberOfMeasurements INTEGER,
+
+                FOREIGN KEY (PreparedSampleID)
+                    REFERENCES PreparedSample(PreparedSampleID),
+
+                UNIQUE (
+                    PreparedSampleID,
+                    LowerSize,
+                    UpperSize
+                )
+            );
+        """
+
+        # -----------------------------------------------------
+        # Return raw experimental data table definitions
+        # -----------------------------------------------------
+
+        # Tables are ordered so that referenced tables
+        # are created before their dependent tables.
+        return [
+            dataset,
+            preparedSamples,
+            cameraInfo,
+            materialType,
+            TFRecording,
+            sample,
+            camSizerMeasurements,
+            camSizerDistribution,
+            camSizerVariability
+        ]
+
+    # =========================================================
+    # DERIVED IMAGE DATA TABLES
+    # =========================================================
+
+    @staticmethod
+    def TableSchemaDerivedArtifacts() -> list:
+        """
+        Define tables for preprocessing and augmentation.
+
+        The tables preserve relationships between original
+        TFRecords, preprocessed images, and augmented images.
+
+        Returns:
+            list:
+                SQL statements for creating the derived
+                image data tables.
+        """
+
+        # -----------------------------------------------------
+        # 1. PREPROCESSING
+        # -----------------------------------------------------
+
+        # Stores information about preprocessed images.
+        #
+        # PreprocessingID:
+        # Unique identifier of the preprocessing output.
+        #
+        # PreprocessingType:
+        # Name of the preprocessing operation.
+        #
+        # FilePath:
+        # Location of the generated file.
+        #
+        # Label:
+        # Identifier of the preprocessing output.
+
+        Preprocessing = """
+            CREATE TABLE IF NOT EXISTS Preprocessing (
+                PreprocessingID INTEGER PRIMARY KEY,
+                PreprocessingType TEXT NOT NULL,
+                FilePath TEXT NOT NULL,
+                Label TEXT NOT NULL,
+
+                UNIQUE (
+                    PreprocessingType,
+                    FilePath,
+                    Label
+                )
+            );
+        """
+
+        # -----------------------------------------------------
+        # 2. JUNCTION PREPROCESSING
+        # -----------------------------------------------------
+
+        # Associates original TFRecords with preprocessing
+        # outputs.
+        #
+        # One source TFRecord may produce multiple tiles.
+        #
+        # Each relationship is identified using:
+        # - TFRecordingID.
+        # - PreprocessingID.
+
+        JunctionPre = """
+            CREATE TABLE IF NOT EXISTS JunctionPre (
+                JunctionPreID INTEGER PRIMARY KEY,
+                TFRecordingID INTEGER NOT NULL,
+                PreprocessingID INTEGER NOT NULL,
+
+                UNIQUE (
+                    TFRecordingID,
+                    PreprocessingID
+                ),
+
+                FOREIGN KEY (TFRecordingID)
+                    REFERENCES TFRecording(TFRecordingID)
+                    ON DELETE CASCADE
+                    ON UPDATE CASCADE,
+
+                FOREIGN KEY (PreprocessingID)
+                    REFERENCES Preprocessing(PreprocessingID)
+                    ON DELETE CASCADE
+                    ON UPDATE CASCADE
+            );
+        """
+
+        # -----------------------------------------------------
+        # 3. AUGMENTATION
+        # -----------------------------------------------------
+
+        # Stores information about generated augmented images.
+        #
+        # AugmentationID:
+        # Unique identifier of the augmentation.
+        #
+        # Method:
+        # Applied augmentation operation.
+        #
+        # FilePath:
+        # Location of the augmented image.
+
+        Augmentation = """
+            CREATE TABLE IF NOT EXISTS Augmentation (
+                AugmentationID INTEGER PRIMARY KEY,
+                Method TEXT NOT NULL,
+                FilePath TEXT NOT NULL,
+
+                UNIQUE (
+                    Method,
+                    FilePath
+                )
+            );
+        """
+
+        # -----------------------------------------------------
+        # 4. JUNCTION AUGMENTATION
+        # -----------------------------------------------------
+
+        # Associates preprocessing outputs with their
+        # corresponding augmented images.
+        #
+        # One preprocessing tile may have several
+        # augmented versions.
+
+        JunctionAugmentation = """
+            CREATE TABLE IF NOT EXISTS JunctionAugmentation (
+                JunctionAugID INTEGER PRIMARY KEY,
+                PreprocessingID INTEGER NOT NULL,
+                AugmentationID INTEGER NOT NULL,
+
+                UNIQUE (
+                    PreprocessingID,
+                    AugmentationID
+                ),
+
+                FOREIGN KEY (PreprocessingID)
+                    REFERENCES Preprocessing(PreprocessingID)
+                    ON DELETE CASCADE
+                    ON UPDATE CASCADE,
+
+                FOREIGN KEY (AugmentationID)
+                    REFERENCES Augmentation(AugmentationID)
+                    ON DELETE CASCADE
+                    ON UPDATE CASCADE
+            );
+        """
+
+        # Return the table definitions in dependency order.
+        return [
+            Preprocessing,
+            JunctionPre,
+            Augmentation,
+            JunctionAugmentation
+        ]
+
+    # =========================================================
+    # CNN MODEL AND TRAINING TABLES
+    # =========================================================
+
+    @staticmethod
+    def TableSchemaModel() -> list:
+        """
+        Define tables for CNN training and experiment management.
+
+        The tables store:
+
+        - CNN architecture names.
+        - Model versions.
+        - Training metrics.
+        - Hyperparameter configurations.
+        - Saved model weights.
+        - Training and validation dataset assignments.
+
+        Returns:
+            list:
+                SQL statements for creating the CNN
+                experiment tables.
+        """
+
+        # -----------------------------------------------------
+        # 1. MODEL METRIC
+        # -----------------------------------------------------
+
+        # Stores numerical metrics associated with CNN training.
+        #
+        # MSE:
+        # Mean Squared Error.
+        #
+        # r2:
+        # Coefficient of determination.
+        #
+        # loss:
+        # Loss value recorded during training.
+        #
+        # The current schema does not distinguish between
+        # training, validation, and test metrics.
+
+        modelMetric = """
+            CREATE TABLE IF NOT EXISTS ModelMetric (
+                ModelMetricID INTEGER PRIMARY KEY,
+                MSE REAL,
+                r2 REAL,
+                loss REAL,
+
+                UNIQUE (
+                    MSE,
+                    r2,
+                    loss
+                )
+            );
+        """
+
+        # -----------------------------------------------------
+        # 2. HYPERPARAMETER
+        # -----------------------------------------------------
+
+        # Stores training configurations associated
+        # with model versions.
+        #
+        # Hyperparameters:
+        # Text representation of the configuration.
+
+        Hyperparameter = """
+            CREATE TABLE IF NOT EXISTS Hyperparameter (
+                HyperparameterID INTEGER PRIMARY KEY,
+                Hyperparameters TEXT,
+
+                UNIQUE (Hyperparameters)
+            );
+        """
+
+        # -----------------------------------------------------
+        # 3. MODEL WEIGHTS
+        # -----------------------------------------------------
+
+        # Stores paths to saved CNN model weights.
+        #
+        # ModelWeightsPath:
+        # Filesystem location of the saved checkpoint.
+
+        modelWeights = """
+            CREATE TABLE IF NOT EXISTS ModelWeights (
+                ModelWeightsID INTEGER PRIMARY KEY,
+                ModelWeightsPath TEXT,
+
+                UNIQUE (ModelWeightsPath)
+            );
+        """
+
+        # -----------------------------------------------------
+        # 4. MODEL
+        # -----------------------------------------------------
+
+        # Stores registered CNN architectures.
+        #
+        # ModelID:
+        # Unique identifier of the architecture.
+        #
+        # ModelName:
+        # Name registered in ModelFactory.
+        #
+        # TrainingStatus:
+        # Current training status.
+        #
+        # CreatedAt:
+        # Date and time associated with registration.
+
+        model = """
+            CREATE TABLE IF NOT EXISTS Model (
+                ModelID INTEGER PRIMARY KEY,
+                ModelName TEXT NOT NULL UNIQUE,
+                TrainingStatus TEXT NOT NULL,
+                CreatedAt DATE NOT NULL
+            );
+        """
+
+        # -----------------------------------------------------
+        # 5. MODEL VERSION
+        # -----------------------------------------------------
+
+        # Stores individual versions of trained CNN models.
+        #
+        # ModelID:
+        # References the CNN architecture.
+        #
+        # ModelVersion:
+        # Version number assigned to the experiment.
+        #
+        # ModelMetricID:
+        # References stored performance metrics.
+        #
+        # HyperparameterID:
+        # References the training configuration.
+        #
+        # ModelWeightsID:
+        # References the saved model weights.
+        #
+        # UNIQUE:
+        # Prevents duplicate version numbers for
+        # the same architecture.
+
+        modelVersion = """
+            CREATE TABLE IF NOT EXISTS ModelVersion (
+                ModelVersionID INTEGER PRIMARY KEY,
+                ModelID INTEGER NOT NULL,
+                ModelVersion INTEGER NOT NULL,
+                CreatedAt DATE NOT NULL,
+                ModelMetricID INTEGER,
+                HyperparameterID INTEGER,
+                ModelWeightsID INTEGER,
+
+                UNIQUE (
+                    ModelID,
+                    ModelVersion
+                ),
+
+                FOREIGN KEY (ModelID)
+                    REFERENCES Model(ModelID)
+                    ON DELETE CASCADE
+                    ON UPDATE CASCADE,
+
+                FOREIGN KEY (ModelMetricID)
+                    REFERENCES ModelMetric(ModelMetricID)
+                    ON DELETE CASCADE
+                    ON UPDATE CASCADE,
+
+                FOREIGN KEY (HyperparameterID)
+                    REFERENCES Hyperparameter(HyperparameterID)
+                    ON DELETE CASCADE
+                    ON UPDATE CASCADE,
+
+                FOREIGN KEY (ModelWeightsID)
+                    REFERENCES ModelWeights(ModelWeightsID)
+                    ON DELETE CASCADE
+                    ON UPDATE CASCADE
+            );
+        """
+
+        # -----------------------------------------------------
+        # 6. DATASET SPLIT
+        # -----------------------------------------------------
+
+        # Stores dataset partition assignments associated
+        # with individual CNN model versions.
+        #
+        # ModelVersionID:
+        # Identifies the trained model version.
+        #
+        # DatasetID:
+        # Identifies the experimental dataset.
+        #
+        # PreprocessingID:
+        # Identifies the preprocessing tile assigned
+        # to the partition.
+        #
+        # SplitType:
+        # Identifies TRAIN or VALIDATION.
+        #
+        # IMPORTANT:
+        # The current schema stores tile-level assignments.
+        #
+        # Mixture-level separation must be enforced by
+        # the dataset splitting procedure.
+        #
+        # The schema alone does not prevent tiles from
+        # the same physical mixture appearing in
+        # different dataset partitions.
+
+        DatasetSplit = """
+            CREATE TABLE IF NOT EXISTS DatasetSplit (
+                DatasetSplitID INTEGER PRIMARY KEY,
+                ModelVersionID INTEGER NOT NULL,
+                DatasetID INTEGER NOT NULL,
+                PreprocessingID INTEGER NOT NULL,
+                SplitType TEXT NOT NULL,
+
+                FOREIGN KEY (ModelVersionID)
+                    REFERENCES ModelVersion(ModelVersionID)
+                    ON DELETE CASCADE
+                    ON UPDATE CASCADE,
+
+                FOREIGN KEY (DatasetID)
+                    REFERENCES Dataset(DatasetID)
+                    ON DELETE CASCADE
+                    ON UPDATE CASCADE,
+
+                FOREIGN KEY (PreprocessingID)
+                    REFERENCES Preprocessing(PreprocessingID)
+                    ON DELETE CASCADE
+                    ON UPDATE CASCADE
+            );
+        """
+
+        # Return the table definitions in dependency order.
+        return [
+            modelMetric,
+            Hyperparameter,
+            modelWeights,
+            model,
+            modelVersion,
+            DatasetSplit
+        ]
     
-    def __init__(self, dbFile: str)->None:
-        super().__init__(dbFile)
 
-    # inserts the cameraInfo table. It has to be tested if the inf to be added is already there. If that is the case, no change is needed.
-    def insertCameraInfoTable(self, clientAnswer:dict)->int:
-
-        # inserts the cameraInfo table. It has to be tested if the inf to be added is already there. If that is the case, no change is needed.
-        lastRowID,_=self.insertItemsTable(# correct<<<-------
-            query='''INSERT INTO CameraInfo (Manufacturer, CameraModel, ISO, Focus, ExposureTime, FlashMode, FocalLength, Objective, Extension) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ''',
-            values=(clientAnswer.get('Manufacturer'),       # Manufacturer corresponds to the manufacturer of the camera used to take the picture. It is obtained from the exif data of the picture.
-                    clientAnswer.get('CameraModel'),        # CameraModel corresponds to the model of the camera used to take the picture. It is obtained from the exif data of the picture.
-                    clientAnswer.get('ISO'),                # ISO corresponds to the ISO used to take the picture. It is obtained from the exif data of the picture.
-                    clientAnswer.get('Focus'),              # Focus corresponds to the focus used to take the picture. It is obtained from the exif data of the picture.
-                    clientAnswer.get('ExposureTime'),       # Exposuretime corresponds to the exposure time used to take the picture. It is obtained from the exif data of the picture.
-                    clientAnswer.get('FlashMode'),          # FlashMode corresponds to the flash mode used to take the picture. It is obtained from the exif data of the picture.
-                    clientAnswer.get('FocalLength'),        # FocalLength corresponds to the focal length used to take the picture. It is obtained from the exif data of the picture.
-                    clientAnswer.get('Objective'),          # Objective corresponds to the objective used to take the picture. It is obtained from the exif data of the picture.
-                    clientAnswer.get('Extension'))          # Extension corresponds to the extension used to take the picture. It is obtained fromthe exif data ofthe picture.
-        )
-
-        # returns the last id of the CameraInfo table.
-        return lastRowID
+# # class for the table CameraInfo
+# class CameraInfoTable(Database):
     
-        # updates the a parameter of the CameraInfo table
-    def updateCameraInfoTable(self, clientAnswer:dict)->None:
+#     def __init__(self, dbFile: str)->None:
+#         super().__init__(dbFile)
 
-        # defines the statement of the row update
-        statement= "UPDATE CameraInfo SET Manufacturer=?, CameraModel=?, ISO=?, Focus=?, Exposuretime=?," \
-        "FlashMode=?,FocalLength=?,Objective=?,Extension=? WHERE CameraInfoID=?"
+#     # inserts the cameraInfo table. It has to be tested if the inf to be added is already there. If that is the case, no change is needed.
+#     def insertCameraInfoTable(self, clientAnswer:dict)->int:
 
-        # executes the statement
-        self.updateItem(updateStatement=statement,Values=(
-            clientAnswer['Manufacturer'],
-            clientAnswer['CameraModel'],
-            clientAnswer['ISO'],
-            clientAnswer['Focus'],
-            clientAnswer['Exposuretime'],
-            clientAnswer['FlashMode'],
-            clientAnswer['FocalLength'],
-            clientAnswer['Objective'],
-            clientAnswer['Extension'],
-            clientAnswer['CameraInfoID']
-        ))
+#         # inserts the cameraInfo table. It has to be tested if the inf to be added is already there. If that is the case, no change is needed.
+#         lastRowID,_=self.insertItemsTable(# correct<<<-------
+#             query='''INSERT INTO CameraInfo (Manufacturer, CameraModel, ISO, Focus, ExposureTime, FlashMode, FocalLength, Objective, Extension) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ''',
+#             values=(clientAnswer.get('Manufacturer'),       # Manufacturer corresponds to the manufacturer of the camera used to take the picture. It is obtained from the exif data of the picture.
+#                     clientAnswer.get('CameraModel'),        # CameraModel corresponds to the model of the camera used to take the picture. It is obtained from the exif data of the picture.
+#                     clientAnswer.get('ISO'),                # ISO corresponds to the ISO used to take the picture. It is obtained from the exif data of the picture.
+#                     clientAnswer.get('Focus'),              # Focus corresponds to the focus used to take the picture. It is obtained from the exif data of the picture.
+#                     clientAnswer.get('ExposureTime'),       # Exposuretime corresponds to the exposure time used to take the picture. It is obtained from the exif data of the picture.
+#                     clientAnswer.get('FlashMode'),          # FlashMode corresponds to the flash mode used to take the picture. It is obtained from the exif data of the picture.
+#                     clientAnswer.get('FocalLength'),        # FocalLength corresponds to the focal length used to take the picture. It is obtained from the exif data of the picture.
+#                     clientAnswer.get('Objective'),          # Objective corresponds to the objective used to take the picture. It is obtained from the exif data of the picture.
+#                     clientAnswer.get('Extension'))          # Extension corresponds to the extension used to take the picture. It is obtained fromthe exif data ofthe picture.
+#         )
 
-        # returns None
-        return None
+#         # returns the last id of the CameraInfo table.
+#         return lastRowID
     
-    # deletes the defined CameraInfo row
-    def deleteCameraInfoTable(self, clientAnswer:dict)->None:
+#         # updates the a parameter of the CameraInfo table
+#     def updateCameraInfoTable(self, clientAnswer:dict)->None:
 
-        # defines statement to for the deletion of the raw dataset
-        statementeCameraInfoTable='DELETE FROM CameraInfo WHERE CameraInfoID = ?'
+#         # defines the statement of the row update
+#         statement= "UPDATE CameraInfo SET Manufacturer=?, CameraModel=?, ISO=?, Focus=?, Exposuretime=?," \
+#         "FlashMode=?,FocalLength=?,Objective=?,Extension=? WHERE CameraInfoID=?"
 
-        # executes statement
-        self.updateItem(updateStatement=statementeCameraInfoTable,Values=(clientAnswer['CameraInfoID'],))
+#         # executes the statement
+#         self.updateItem(updateStatement=statement,Values=(
+#             clientAnswer['Manufacturer'],
+#             clientAnswer['CameraModel'],
+#             clientAnswer['ISO'],
+#             clientAnswer['Focus'],
+#             clientAnswer['Exposuretime'],
+#             clientAnswer['FlashMode'],
+#             clientAnswer['FocalLength'],
+#             clientAnswer['Objective'],
+#             clientAnswer['Extension'],
+#             clientAnswer['CameraInfoID']
+#         ))
 
-        return None
+#         # returns None
+#         return None
     
-    # fetchs the database in the CameraInfo table
-    def fetchCameraInfo(self)-> dict:
+#     # deletes the defined CameraInfo row
+#     def deleteCameraInfoTable(self, clientAnswer:dict)->None:
 
-        # fetches the dataset from the database
-        dataset=self.fetchInfo(statement='''SELECT * FROM CameraInfo''')
+#         # defines statement to for the deletion of the raw dataset
+#         statementeCameraInfoTable='DELETE FROM CameraInfo WHERE CameraInfoID = ?'
 
-        # returns the dataset
-        return dataset
+#         # executes statement
+#         self.updateItem(updateStatement=statementeCameraInfoTable,Values=(clientAnswer['CameraInfoID'],))
 
-# class for the table Dataset
-class DatasetTable(Database):
+#         return None
+    
+#     # fetchs the database in the CameraInfo table
+#     def fetchCameraInfo(self)-> dict:
 
-    def __init__(self, dbFile: str)->None:
-        super().__init__(dbFile)
+#         # fetches the dataset from the database
+#         dataset=self.fetchInfo(statement='''SELECT * FROM CameraInfo''')
+
+#         # returns the dataset
+#         return dataset
+
+# # class for the table Dataset
+# class DatasetTable(Database):
+
+#     def __init__(self, dbFile: str)->None:
+#         super().__init__(dbFile)
         
 
-    # inserts the Dataset table. It has to be tested if the inf to be added is already there. If that is the case, no change is needed.
-    def insertDatasetTable(self, clientAnswer:dict)->int:
+#     # inserts the Dataset table. It has to be tested if the inf to be added is already there. If that is the case, no change is needed.
+#     def insertDatasetTable(self, clientAnswer:dict)->int:
 
-        # inserts the Dataset table. It has to be tested if the inf to be added is already there. If that is the case, no change is needed.
-        lastRowID,_=self.insertItemsTable(
-            query='''INSERT INTO Dataset (ProjectName, MaterialType, Created, Description) VALUES (?, ?, ?, ?) ''',
-            values=(clientAnswer.get('ProjectName'), clientAnswer.get('MaterialType'), clientAnswer.get('Created'), clientAnswer.get('Description'))
-        )
+#         # inserts the Dataset table. It has to be tested if the inf to be added is already there. If that is the case, no change is needed.
+#         lastRowID,_=self.insertItemsTable(
+#             query='''INSERT INTO Dataset (ProjectName, MaterialType, Created, Description) VALUES (?, ?, ?, ?) ''',
+#             values=(clientAnswer.get('ProjectName'), clientAnswer.get('MaterialType'), clientAnswer.get('Created'), clientAnswer.get('Description'))
+#         )
 
-        # returns the last id of the Dataset table.
-        return lastRowID
+#         # returns the last id of the Dataset table.
+#         return lastRowID
     
-    # updates the a parameter of the Dataset table
-    def updateDatasetTable(self, clientAnswer:dict)->None:
+#     # updates the a parameter of the Dataset table
+#     def updateDatasetTable(self, clientAnswer:dict)->None:
 
-        # defines the statement of the row update
-        statement= "UPDATE Dataset SET ProjectName=?, MaterialType=?, Created=?, Description=? WHERE DatasetID=?"
+#         # defines the statement of the row update
+#         statement= "UPDATE Dataset SET ProjectName=?, MaterialType=?, Created=?, Description=? WHERE DatasetID=?"
 
-        # executes the statement
-        self.updateItem(updateStatement=statement,Values=(
-            clientAnswer['ProjectName'],
-            clientAnswer['MaterialType'],
-            clientAnswer['Created'],
-            clientAnswer['Description'],
-            clientAnswer['DatasetID']
-        ))
+#         # executes the statement
+#         self.updateItem(updateStatement=statement,Values=(
+#             clientAnswer['ProjectName'],
+#             clientAnswer['MaterialType'],
+#             clientAnswer['Created'],
+#             clientAnswer['Description'],
+#             clientAnswer['DatasetID']
+#         ))
 
-        # returns None
-        return None
+#         # returns None
+#         return None
     
-    # deletes the defined dataset row
-    def deleteDatasetTable(self, clientAnswer:dict)->None:
+#     # deletes the defined dataset row
+#     def deleteDatasetTable(self, clientAnswer:dict)->None:
 
-        # defines statement to for the deletion of the raw dataset
-        statementeSampleTable='DELETE FROM Dataset WHERE DatasetID = ?'
+#         # defines statement to for the deletion of the raw dataset
+#         statementeSampleTable='DELETE FROM Dataset WHERE DatasetID = ?'
 
-        # executes statement
-        self.updateItem(updateStatement=statementeSampleTable,Values=(clientAnswer['DatasetID'],))
+#         # executes statement
+#         self.updateItem(updateStatement=statementeSampleTable,Values=(clientAnswer['DatasetID'],))
 
-        return None
+#         return None
 
-    # fetchs the database in te table Dataset
-    def fetchDataset(self)-> dict:
+#     # fetchs the database in te table Dataset
+#     def fetchDataset(self)-> dict:
 
-        # fetches the dataset from the database
-        dataset=self.fetchInfo(statement='''SELECT * FROM Dataset''')
+#         # fetches the dataset from the database
+#         dataset=self.fetchInfo(statement='''SELECT * FROM Dataset''')
 
-        # returns the dataset
-        return dataset
+#         # returns the dataset
+#         return dataset
     
-# class for the table MatrialType
-class MaterialTypeTable(Database):
+# # class for the table MatrialType
+# class MaterialTypeTable(Database):
 
-    def __init__(self, dbFile: str)->None:
-        super().__init__(dbFile)
+#     def __init__(self, dbFile: str)->None:
+#         super().__init__(dbFile)
 
-    # inserts the MaterialType table. It has to be tested if the inf to be added is already there. If that is the case, no change is needed.
-    def insertMaterialTypeTable(self, clientAnswer:dict)->int:
-        # inserts the MaterialType table. It has to be tested if the inf to be added is already there. If that is the case, no change is needed.
-        lastRowID,_=self.insertItemsTable(
-            query='''INSERT INTO MaterialType (mm0063, mm0125, mm0250, mm0400, mm0500, mm1000, mm2000, mm4000, mm8000, mm1600, mm3200) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ''',
-            values=(
-                clientAnswer.get('mm0063'),                 # mm0063 corresponds to the value of the material type for the size of 0.063 mm. It is obtained from the exif data of the picture.
-                clientAnswer.get('mm0125'),                 # mm0125 corresponds to the value of the material type for the size of 0.125 mm. It is obtained from the exif data of the picture.
-                clientAnswer.get('mm0250'),                 # mm0250 corresponds to the value of the material type for the size of 0.250 mm. It is obtained from the exif data of the picture.
-                clientAnswer.get('mm0400'),                 # mm0400 corresponds to the value of the material type for the size of 0.400 mm. It is obtained from the exif data of the picture.
-                clientAnswer.get('mm0500'),                 # mm0500 corresponds to the value of the material type for the size of 0.500 mm. It is obtained from the exif data of the picture.  
-                clientAnswer.get('mm1000'),                 # mm1000 corresponds to the value of the material type for the size of 1.000 mm. It is obtained from the exif data of the picture.
-                clientAnswer.get('mm2000'),                 # mm2000 corresponds to the value of the material type for the size of 2.000 mm. It is obtained from the exif data of the picture.
-                clientAnswer.get('mm4000'),                 # mm4000 corresponds to the value of the material type for the size of 4.000 mm. It is obtained from the exif data of the picture.
-                clientAnswer.get('mm8000'),                 # mm8000 corresponds to the value of the material type for the size of 8.000 mm. It is obtained from the exif data of the picture.
-                clientAnswer.get('mm1600'),                 # mm1600 corresponds to the value of the material type for the size of 16.000 mm. It is obtained from the exif data of the picture.
-                clientAnswer.get('mm3200'))                 # mm3200 corresponds to the value of the material type for the size of 32.000 mm. It is obtained from the exif data of the picture.
-        )
+#     # inserts the MaterialType table. It has to be tested if the inf to be added is already there. If that is the case, no change is needed.
+#     def insertMaterialTypeTable(self, clientAnswer:dict)->int:
+#         # inserts the MaterialType table. It has to be tested if the inf to be added is already there. If that is the case, no change is needed.
+#         lastRowID,_=self.insertItemsTable(
+#             query='''INSERT INTO MaterialType (mm0063, mm0125, mm0250, mm0400, mm0500, mm1000, mm2000, mm4000, mm8000, mm1600, mm3200) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ''',
+#             values=(
+#                 clientAnswer.get('mm0063'),                 # mm0063 corresponds to the value of the material type for the size of 0.063 mm. It is obtained from the exif data of the picture.
+#                 clientAnswer.get('mm0125'),                 # mm0125 corresponds to the value of the material type for the size of 0.125 mm. It is obtained from the exif data of the picture.
+#                 clientAnswer.get('mm0250'),                 # mm0250 corresponds to the value of the material type for the size of 0.250 mm. It is obtained from the exif data of the picture.
+#                 clientAnswer.get('mm0400'),                 # mm0400 corresponds to the value of the material type for the size of 0.400 mm. It is obtained from the exif data of the picture.
+#                 clientAnswer.get('mm0500'),                 # mm0500 corresponds to the value of the material type for the size of 0.500 mm. It is obtained from the exif data of the picture.  
+#                 clientAnswer.get('mm1000'),                 # mm1000 corresponds to the value of the material type for the size of 1.000 mm. It is obtained from the exif data of the picture.
+#                 clientAnswer.get('mm2000'),                 # mm2000 corresponds to the value of the material type for the size of 2.000 mm. It is obtained from the exif data of the picture.
+#                 clientAnswer.get('mm4000'),                 # mm4000 corresponds to the value of the material type for the size of 4.000 mm. It is obtained from the exif data of the picture.
+#                 clientAnswer.get('mm8000'),                 # mm8000 corresponds to the value of the material type for the size of 8.000 mm. It is obtained from the exif data of the picture.
+#                 clientAnswer.get('mm1600'),                 # mm1600 corresponds to the value of the material type for the size of 16.000 mm. It is obtained from the exif data of the picture.
+#                 clientAnswer.get('mm3200'))                 # mm3200 corresponds to the value of the material type for the size of 32.000 mm. It is obtained from the exif data of the picture.
+#         )
 
-        # returns the last id of the MaterialType table.
-        return lastRowID
+#         # returns the last id of the MaterialType table.
+#         return lastRowID
     
-    # updates the a parameter of the MaterialType table
-    def updateMaterialTypeTable(self, clientAnswer:dict)->None:
+#     # updates the a parameter of the MaterialType table
+#     def updateMaterialTypeTable(self, clientAnswer:dict)->None:
 
-        # defines the statement of the row update
-        statement= "UPDATE MaterialType SET mm0063=?, mm0125=?, mm0250=?, mm0400=?, "\
-        "mm0500=?, mm1000=?, mm2000=?, mm4000=?, mm8000=?, mm1600=?, mm3200=? WHERE MaterialTypeID=?"
+#         # defines the statement of the row update
+#         statement= "UPDATE MaterialType SET mm0063=?, mm0125=?, mm0250=?, mm0400=?, "\
+#         "mm0500=?, mm1000=?, mm2000=?, mm4000=?, mm8000=?, mm1600=?, mm3200=? WHERE MaterialTypeID=?"
 
-        # executes the statement
-        self.updateItem(updateStatement=statement,Values=(
-            clientAnswer['mm0063'],
-            clientAnswer['mm0125'],
-            clientAnswer['mm0250'],
-            clientAnswer['mm0400'],
-            clientAnswer['mm0500'],
-            clientAnswer['mm1000'],
-            clientAnswer['mm2000'],
-            clientAnswer['mm4000'],
-            clientAnswer['mm8000'],
-            clientAnswer['mm1600'],
-            clientAnswer['mm3200'],
-            clientAnswer['MaterialTypeID']
-        ))
+#         # executes the statement
+#         self.updateItem(updateStatement=statement,Values=(
+#             clientAnswer['mm0063'],
+#             clientAnswer['mm0125'],
+#             clientAnswer['mm0250'],
+#             clientAnswer['mm0400'],
+#             clientAnswer['mm0500'],
+#             clientAnswer['mm1000'],
+#             clientAnswer['mm2000'],
+#             clientAnswer['mm4000'],
+#             clientAnswer['mm8000'],
+#             clientAnswer['mm1600'],
+#             clientAnswer['mm3200'],
+#             clientAnswer['MaterialTypeID']
+#         ))
 
-        # returns None
-        return None
+#         # returns None
+#         return None
     
-    # deletes the defined dataset row
-    def deleteMaterialTypeTable(self, clientAnswer:dict)->None:
+#     # deletes the defined dataset row
+#     def deleteMaterialTypeTable(self, clientAnswer:dict)->None:
 
-        # defines statement to for the deletion of the raw dataset
-        statementeSampleTable='DELETE FROM MaterialType WHERE MaterialTypeID = ?'
+#         # defines statement to for the deletion of the raw dataset
+#         statementeSampleTable='DELETE FROM MaterialType WHERE MaterialTypeID = ?'
 
-        # executes statement
-        self.updateItem(updateStatement=statementeSampleTable,Values=(clientAnswer['MaterialTypeID'],))
+#         # executes statement
+#         self.updateItem(updateStatement=statementeSampleTable,Values=(clientAnswer['MaterialTypeID'],))
 
-        return None
+#         return None
     
-    # fetches the materialType from the database
-    def fetchMaterialType(self)-> dict:
+#     # fetches the materialType from the database
+#     def fetchMaterialType(self)-> dict:
 
-        # fetches the materialType from the database
-        materialType=self.fetchInfo(statement='''SELECT * FROM MaterialType''')
+#         # fetches the materialType from the database
+#         materialType=self.fetchInfo(statement='''SELECT * FROM MaterialType''')
 
-        # returns the materialType
-        return materialType
+#         # returns the materialType
+#         return materialType
        
-# class for the sample Table manipualtion
-class SampleTable(Database):
+# # class for the sample Table manipualtion
+# class SampleTable(Database):
 
     def __init__(self, dbFile: str)->None:
         super().__init__(dbFile)
@@ -615,593 +1843,3 @@ class SampleTable(Database):
             statement='''SELECT * FROM Sample'''
         )
         return Sample
-    
-# class for the table JunctionPre
-class JunctionPreTable(Database):
-
-    def __init__(self, dbFile: str)->None:
-        super().__init__(dbFile)
-
-    # inserts the JunctionPre table. It has to be tested if the inf to be added is already there. If that is the case, no change is needed.
-    def insertJunctionPreTable(self, clientAnswer:dict)->int:
-        # inserts the JunctionPre table. It has to be tested if the inf to be added is already there. If that is the case, no change is needed.
-        lastRowID, _ =self.insertItemsTable(
-            query='''INSERT INTO JunctionPre (TFRecordingID, PreprocessingID) VALUES (?, ?)''',
-            values=(clientAnswer['TFRecordingID'], clientAnswer['PreprocessingID'])
-        )
-
-        # returns the last id of the JunctionPre table.
-        return lastRowID
-    
-    # updates the a parameter of the JunctionPre table
-    def updateJunctionPreTable(self, clientAnswer:dict)->None:
-
-        # defines the statement of the row update
-        statement= "UPDATE JunctionPre SET TFRecordingID=?, PreprocessingID=? WHERE JunctionPreID=?"
-
-        # executes the statement
-        self.updateItem(updateStatement=statement,Values=(
-            clientAnswer['TFRecordingID'],
-            clientAnswer['PreprocessingID'],
-            clientAnswer['JunctionPreID']
-        ))
-
-        # returns None
-        return None
-    
-    # deletes the defined JunctionPre row
-    def deleteJunctionPreTable(self, clientAnswer:dict)->None:
-
-        # defines statement to for the deletion of the raw dataset
-        statementeSampleTable='DELETE FROM JunctionPre WHERE JunctionPreID = ?'
-
-        # executes statement
-        self.updateItem(updateStatement=statementeSampleTable,Values=(clientAnswer['JunctionPreID'],))
-
-        return None
-    
-    # fetches the JunctionPre from the database
-    def fetchJunctionPre(self)-> dict:
-
-        # fetches the JunctionPre from the database
-        junctionPre=self.fetchInfo(statement='''SELECT * FROM JunctionPre''')
-
-        # returns the JunctionPre
-        return junctionPre
-    
-# class for the table Preprocessing
-class PreprocessingTable(Database):
-    
-    def __init__(self, dbFile: str)->None:
-        super().__init__(dbFile)
-
-    # inserts the Preprocessing table. It has to be tested if the inf to be added is already there. If that is the case, no change is needed.
-    def insertPreprocessingTable(self, clientAnswer:dict)->int:
-        # inserts the Preprocessing table. It has to be tested if the inf to be added is already there. If that is the case, no change is needed.
-        lastRowID, _ =self.insertItemsTable(
-            query='''INSERT INTO Preprocessing (PreprocessingType, FilePath, Label) VALUES (?, ?, ?) ''',
-            values=(clientAnswer.get('PreprocessingType'), clientAnswer.get('FilePath'), clientAnswer.get('Label'))
-        )
-
-        # returns the last id of the Preprocessing table.
-        return lastRowID
-    
-        # updates the a parameter of the Preprocessing table
-    def updatePreprocessingTable(self, clientAnswer:dict)->None:
-
-        # defines the statement of the row update
-        statement= "UPDATE Preprocessing SET PreprocessingType=?, FilePath=?, Label=? WHERE PreprocessingID=?"
-
-        # executes the statement
-        self.updateItem(updateStatement=statement,Values=(
-            clientAnswer['PreprocessingType'],
-            clientAnswer['FilePath'],
-            clientAnswer['Label'],
-            clientAnswer['PreprocessingID']
-        ))
-
-        # returns None
-        return None
-    
-    # deletes the defined Preprocessing row
-    def deletePreprocessingTable(self, clientAnswer:dict)->None:
-
-        # defines statement to for the deletion of the raw dataset
-        statementeSampleTable='DELETE FROM Preprocessing WHERE PreprocessingID = ?'
-
-        # executes statement
-        self.updateItem(updateStatement=statementeSampleTable,Values=(clientAnswer['PreprocessingID'],))
-
-        return None
-    
-    
-    # fetches the Preprocessing from the database
-    def fetchPreprocessing(self)-> dict:
-
-        # fetches the Preprocessing from the database
-        preprocessing=self.fetchInfo(statement='''SELECT * FROM Preprocessing''')
-
-        # returns the Preprocessing
-        return preprocessing
-    
-# class for the table JunctionAugmentation
-class JunctionAugmentationTable(Database):
-    
-    def __init__(self, dbFile: str)->None:
-        super().__init__(dbFile)
-
-    # inserts the JunctionAugmentation table. It has to be tested if the inf to be added is already there. If that is the case, no change is needed.
-    def insertJunctionAugmentationTable(self, clientAnswer:dict)->int:
-        # inserts the JunctionAugmentation table. It has to be tested if the inf to be added is already there. If that is the case, no change is needed.
-        lastRowID, _ =self.insertItemsTable(
-            query='''INSERT INTO JunctionAugmentation (PreprocessingID, AugmentationID) VALUES (?, ?) ''',
-            values=(clientAnswer['PreprocessingID'],  clientAnswer['AugmentationID'])
-        )
-
-        # returns the last id of the JunctionAugmentation table.
-        return lastRowID
-    
-    # updates the a parameter of the JunctionAugmentation table
-    def updateJunctionAugmentationTable(self, clientAnswer:dict)->None:
-
-        # defines the statement of the row update
-        statement= "UPDATE JunctionAugmentation SET PreprocessingID=?, AugmentationID=? WHERE JunctionAugID=?"
-
-        # executes the statement
-        self.updateItem(updateStatement=statement,Values=(
-            clientAnswer['PreprocessingID'],
-            clientAnswer['AugmentationID'],
-            clientAnswer['JunctionAugID']
-        ))
-
-        # returns None
-        return None
-    
-    # deletes the defined JunctionAugmentation row
-    def deleteJunctionAugmentationTable(self, clientAnswer:dict)->None:
-
-        # defines statement to for the deletion of the raw dataset
-        statementeSampleTable='DELETE FROM JunctionAugmentation WHERE JunctionAugID = ?'
-
-        # executes statement
-        self.updateItem(updateStatement=statementeSampleTable,Values=(clientAnswer['JunctionAugID'],))
-
-        return None
-    
-    # fetches the JunctionAugmentation from the database
-    def fetchJunctionAugmentation(self)-> dict:
-
-        # fetches the JunctionAugmentation from the database
-        junctionAugmentation=self.fetchInfo(statement='''SELECT * FROM JunctionAugmentation''')
-
-        # returns the JunctionAugmentation
-        return junctionAugmentation
-    
-# class for the table Augmentation
-class AugmentationTable(Database):
-    
-    def __init__(self, dbFile: str)->None:
-        super().__init__(dbFile)
-
-    # inserts the Augmentation table. It has to be tested if the inf to be added is already there. If that is the case, no change is needed.
-    def insertAugmentationTable(self, clientAnswer:dict)->int:
-        # inserts the Augmentation table. It has to be tested if the inf to be added is already there. If that is the case, no change is needed.
-        lastRowID, _ =self.insertItemsTable(
-            query='''INSERT INTO Augmentation (Method, FilePath) VALUES (?, ?) ''',
-            values=(clientAnswer.get('Method'), clientAnswer.get('FilePath'))
-        )
-
-        # returns the last id of the Augmentation table.
-        return lastRowID
-    
-    # updates the a parameter of the Augmentation table
-    def updateAugmentationTable(self, clientAnswer:dict)->None:
-
-        # defines the statement of the row update
-        statement= "UPDATE Augmentation SET Method=?, FilePath=? WHERE AugmentationID=?"
-
-        # executes the statement
-        self.updateItem(updateStatement=statement,Values=(
-            clientAnswer['Method'],
-            clientAnswer['FilePath'],
-            clientAnswer['AugmentationID']
-        ))
-
-        # returns None
-        return None
-    
-    # deletes the defined Augmentation row
-    def deleteAugmentationTable(self, clientAnswer:dict)->None:
-
-        # defines statement to for the deletion of the raw dataset
-        statementeSampleTable='DELETE FROM Augmentation WHERE AugmentationID = ?'
-
-        # executes statement
-        self.updateItem(updateStatement=statementeSampleTable,Values=(clientAnswer['AugmentationID'],))
-
-        return None
-    
-    # fetches the Augmentation from the database
-    def fetchAugmentation(self)-> dict:
-
-        # fetches the Augmentation from the database
-        augmentation=self.fetchInfo(statement='''SELECT * FROM Augmentation''')
-
-        # returns the Augmentation
-        return augmentation
-    
-# class for the table TFRecording
-class TFRecordingTable(Database):
-    
-    def __init__(self, dbFile: str)->None:
-        super().__init__(dbFile)
-
-    # inserts the TFRecording table. It has to be tested if the inf to be added is already there. If that is the case, no change is needed.
-    def insertTFRecordingTable(self, clientAnswer:dict)->int:
-        # inserts the TFRecording table. It has to be tested if the inf to be added is already there. If that is the case, no change is needed.
-        lastRowID, _ =self.insertItemsTable(
-            query='''INSERT INTO TFRecording (Label, FilePath) VALUES (?, ?) ''',
-            values=(clientAnswer.get('Label'), clientAnswer.get('FilePath'))
-        )
-        
-        # returns the last rowID from the table TFRecording
-        return lastRowID
-
-    # updates the a parameter of the TFRecording table
-    def updateTFRecordingTable(self, clientAnswer:dict)->None:
-
-        # defines the statement of the row update
-        statement= "UPDATE TFRecording SET Label=?, FilePath=? WHERE TFRecordingID=?"
-
-        # executes the statement
-        self.updateItem(updateStatement=statement,Values=(
-            clientAnswer['Label'],
-            clientAnswer['FilePath'],
-            clientAnswer['TFRecordingID']
-        ))
-
-        # returns None
-        return None
-    
-    # deletes the defined TFRecording row
-    def deleteTFRecordingTable(self, clientAnswer:dict)->None:
-
-        # defines statement to for the deletion of the raw dataset
-        statementeSampleTable='DELETE FROM TFRecording WHERE TFRecordingID = ?'
-
-        # executes statement
-        self.updateItem(updateStatement=statementeSampleTable,Values=(clientAnswer['TFRecordingID'],))
-
-        return None
-    
-    # fetcehes the TFRecording from the database
-    def fetchTFRecording(self)-> dict:
-
-        # fetches the TFRecording from the database
-        tfRecording=self.fetchInfo(statement='''SELECT * FROM TFRecording''')
-
-        # returns the TFRecording
-        return tfRecording
-
-# class for the table datasetSplit
-class DatasetSplitTable(Database):
-
-    def __init__(self, dbFile: str) -> None:
-        super().__init__(dbFile)
-
-    # INSERT
-    def insertDatasetSplit(self, clientAnswer: dict) -> int:
-        lastRowID, _ = self.insertItemsTable(
-            query='''
-            INSERT INTO DatasetSplit (SampleID, ModelVersionID, SplitType)
-            VALUES (?, ?, ?)
-            ''',
-            values=(
-                clientAnswer.get('SampleID'),
-                clientAnswer.get('ModelVersionID'),
-                clientAnswer.get('SplitType')  # e.g. 'train', 'val', 'test'
-            )
-        )
-        return lastRowID
-
-    # UPDATE
-    def updateDatasetSplit(self, clientAnswer: dict) -> None:
-        statement = '''
-        UPDATE DatasetSplit
-        SET SampleID=?, ModelVersionID=?, SplitType=?
-        WHERE SplitID=?
-        '''
-
-        self.updateItem(
-            updateStatement=statement,
-            Values=(
-                clientAnswer['SampleID'],
-                clientAnswer['ModelVersionID'],
-                clientAnswer['SplitType'],
-                clientAnswer['SplitID']
-            )
-        )
-
-    # DELETE
-    def deleteDatasetSplit(self, clientAnswer: dict) -> None:
-        statement = 'DELETE FROM DatasetSplit WHERE SplitID=?'
-
-        self.updateItem(
-            updateStatement=statement,
-            Values=(clientAnswer['SplitID'],)
-        )
-
-    # FETCH
-    def fetchDatasetSplit(self) -> dict:
-        return self.fetchInfo(
-            statement='''SELECT * FROM DatasetSplit'''
-        )
-
-# class for the table Model
-class ModelTable(Database):
-    
-    def __init__(self, dbFile: str)->None:
-        super().__init__(dbFile)
-
-    # inserts the Model table. It has to be tested if the inf to be added is already there. If that is the case, no change is needed.
-    def insertModelTable(self, clientAnswer:dict)->int:
-        # inserts the Model table. It has to be tested if the inf to be added is already there. If that is the case, no change is needed.
-        lastRowID, _ =self.insertItemsTable(
-            query='''INSERT INTO Model (ModelName, TrainingStatus, CreatedAt, ModelVersionID) VALUES (?, ?, ?, ?) ''',
-            values=(clientAnswer.get('ModelName'), clientAnswer.get('TrainingStatus'), clientAnswer.get('CreatedAt'), clientAnswer.get('ModelVersionID'))
-        )
-
-        # returns the last id of the Model table.
-        return lastRowID
-    
-    # updates the a parameter of the Model table
-    def updateModelTable(self, clientAnswer:dict)->None:
-
-        # defines the statement of the row update
-        statement= "UPDATE Model SET ModelName=?, TrainingStatus=?, CreatedAt=?, ModelVersionID=? WHERE ModelID=?"
-
-        # executes the statement
-        self.updateItem(updateStatement=statement,Values=(
-            clientAnswer['ModelName'],
-            clientAnswer['TrainingStatus'],
-            clientAnswer['CreatedAt'],
-            clientAnswer['ModelVersionID'],
-            clientAnswer['ModelID']
-        ))
-
-        # returns None
-        return None
-    
-    # deletes the defined Model row
-    def deleteModelTable(self, clientAnswer:dict)->None:
-
-        # defines statement to for the deletion of the raw dataset
-        statementeSampleTable='DELETE FROM Model WHERE ModelID = ?'
-
-        # executes statement
-        self.updateItem(updateStatement=statementeSampleTable,Values=(clientAnswer['ModelID'],))
-
-        return None  
-    
-    # fetches the Model from the database
-    def fetchModel(self)-> dict:
-
-        # fetches the Model from the database
-        model=self.fetchInfo(statement='''SELECT * FROM Model''')
-
-        # returns the Model
-        return model
-    
-# class for the table ModelVersion
-class ModelVersionTable(Database):
-    
-    def __init__(self, dbFile: str)->None:
-        super().__init__(dbFile)
-
-    # inserts the ModelVersion table. It has to be tested if the inf to be added is already there. If that is the case, no change is needed.
-    def insertModelVersionTable(self, clientAnswer:dict)->int:
-        # inserts the ModelVersion table. It has to be tested if the inf to be added is already there. If that is the case, no change is needed.
-        lastRowID, _ =self.insertItemsTable(
-            query='''INSERT INTO ModelVersion (ModelVersion, CreatedAt, ModelMetricID, HyperparameterID, ModelWeightsID) VALUES (?, ?, ?, ?, ?) ''',
-            values=(clientAnswer.get('ModelVersion'), clientAnswer.get('CreatedAt'), clientAnswer.get('ModelMetricID'), clientAnswer.get('HyperparameterID'), clientAnswer.get('ModelWeightsID'))
-        )
-
-        # returns the last id of the ModelVersion table.
-        return lastRowID
-    
-    # updates the a parameter of the ModelVersion table
-    def updateModelVersionTable(self, clientAnswer:dict)->None:
-
-        # defines the statement of the row update
-        statement= "UPDATE ModelVersion SET ModelVersion=?, CreatedAt=?, ModelMetricID=?, HyperparameterID=?, ModelWeightsID=? WHERE ModelVersionID=?"
-
-        # executes the statement
-        self.updateItem(updateStatement=statement,Values=(
-            clientAnswer['ModelVersion'],
-            clientAnswer['CreatedAt'],
-            clientAnswer['ModelMetricID'],
-            clientAnswer['HyperparameterID'],
-            clientAnswer['ModelWeightsID'],
-            clientAnswer['ModelVersionID']
-        ))
-
-        # returns None
-        return None
-    
-    # deletes the defined ModelVersion row
-    def deleteModelVersionTable(self, clientAnswer:dict)->None:
-
-        # defines statement to for the deletion of the raw dataset
-        statementeSampleTable='DELETE FROM ModelVersion WHERE ModelVersionID = ?'
-
-        # executes statement
-        self.updateItem(updateStatement=statementeSampleTable,Values=(clientAnswer['ModelVersionID'],))
-
-        return None  
-    
-    # fetches the ModelVersion from the database
-    def fetchModelVersion(self)-> dict:
-
-        # fetches the ModelVersion from the database
-        modelVersion=self.fetchInfo(statement='''SELECT * FROM ModelVersion''')
-
-        # returns the ModelVersion
-        return modelVersion
-
-# class for the table ModelMetric
-class ModelMetricTable(Database):
-    
-    def __init__(self, dbFile: str)->None:
-        super().__init__(dbFile)
-
-    # inserts the ModelMetric table. It has to be tested if the inf to be added is already there. If that is the case, no change is needed.
-    def insertModelMetricTable(self, clientAnswer:dict)->int:
-        # inserts the ModelMetric table. It has to be tested if the inf to be added is already there. If that is the case, no change is needed.
-        lastRowID, _ =self.insertItemsTable(
-            query='''INSERT INTO ModelMetric (MSE, r2, loss) VALUES (?, ?, ?) ''',
-            values=(clientAnswer.get('MSE'), clientAnswer.get('r2'), clientAnswer.get('loss'))
-        )
-
-        # returns the last id of the ModelMetric table.
-        return lastRowID
-    
-    # updates the a parameter of the ModelMetric table
-    def updateModelMetricTable(self, clientAnswer:dict)->None:
-
-        # defines the statement of the row update
-        statement= "UPDATE ModelMetric SET MSE=?, r2=?, loss=? WHERE ModelMetricID=?"
-
-        # executes the statement
-        self.updateItem(updateStatement=statement,Values=(
-            clientAnswer['MSE'],
-            clientAnswer['r2'],
-            clientAnswer['loss'],
-            clientAnswer['ModelMetricID']
-        ))
-
-        # returns None
-        return None
-    
-    # deletes the defined ModelMetric row
-    def deleteModelMetricTable(self, clientAnswer:dict)->None:
-
-        # defines statement to for the deletion of the raw dataset
-        statementeSampleTable='DELETE FROM ModelMetric WHERE ModelMetricID = ?'
-
-        # executes statement
-        self.updateItem(updateStatement=statementeSampleTable,Values=(clientAnswer['ModelMetricID'],))
-
-        return None  
-    
-    # fetches the ModelMetric from the database
-    def fetchModelMetric(self)-> dict:
-
-        # fetches the ModelMetric from the database
-        modelMetric=self.fetchInfo(statement='''SELECT * FROM ModelMetric''')
-
-        # returns the ModelMetric
-        return modelMetric
-    
-# class for the table Hyperparameter
-class HyperparameterTable(Database):
-
-    def __init__(self, dbFile: str)->None:
-        super().__init__(dbFile)
-
-    # inserts the Hyperparameter table. It has to be tested if the inf to be added is already there. If that is the case, no change is needed.
-    def insertHyperparameterTable(self, clientAnswer:dict)->int:
-        # inserts the Hyperparameter table. It has to be tested if the inf to be added is already there. If that is the case, no change is needed.
-        lastRowID, _ =self.insertItemsTable(
-            query='''INSERT INTO Hyperparameter (Hyperparameters) VALUES (?) ''',
-            values=(clientAnswer.get('Hyperparameters'),)
-        )
-
-        # returns the last id of the Hyperparameter table.
-        return lastRowID
-    
-    # updates the a parameter of the Hyperparameter table
-    def updateHyperparameterTable(self, clientAnswer:dict)->None:
-
-        # defines the statement of the row update
-        statement= "UPDATE Hyperparameter SET Hyperparameters=? WHERE HyperparameterID=?"
-
-        # executes the statement
-        self.updateItem(updateStatement=statement,Values=(
-            clientAnswer['Hyperparameters'],
-            clientAnswer['HyperparameterID']
-        ))
-
-        # returns None
-        return None
-    
-    # deletes the defined Hyperparameters row
-    def deleteHyperparameterTable(self, clientAnswer:dict)->None:
-
-        # defines statement to for the deletion of the raw dataset
-        statementeSampleTable='DELETE FROM Hyperparameter WHERE HyperparameterID = ?'
-
-        # executes statement
-        self.updateItem(updateStatement=statementeSampleTable,Values=(clientAnswer['HyperparameterID'],))
-
-        return None  
-    
-    # fetches the Hyperparameter from the database
-    def fetchHyperparameter(self)-> dict:
-
-        # fetches the Hyperparameter from the database
-        hyperparameter=self.fetchInfo(statement='''SELECT * FROM Hyperparameter''')
-
-        # returns the Hyperparameter
-        return hyperparameter
-    
-# class for the table ModelWeights
-class ModelWeightsTable(Database):
-    
-    def __init__(self, dbFile: str)->None:
-        super().__init__(dbFile)
-
-    # inserts the ModelWeights table. It has to be tested if the inf to be added is already there. If that is the case, no change is needed.
-    def insertModelWeightsTable(self, clientAnswer:dict)->int:
-        # inserts the ModelWeights table. It has to be tested if the inf to be added is already there. If that is the case, no change is needed.
-        lastRowID, _ =self.insertItemsTable(
-            query='''INSERT INTO ModelWeights (ModelWeightsPath) VALUES (?) ''',
-            values=(clientAnswer.get('ModelWeightsPath'),)
-        )
-
-        # returns the last id of the ModelWeights table.
-        return lastRowID
-    
-    # updates the a parameter of the ModelWeights table
-    def updateModelWeightsTable(self, clientAnswer:dict)->None:
-
-        # defines the statement of the row update
-        statement= "UPDATE ModelWeights SET ModelWeightsPath=? WHERE ModelWeightsID=?"
-
-        # executes the statement
-        self.updateItem(updateStatement=statement,Values=(
-            clientAnswer['ModelWeightsPath'],
-            clientAnswer['ModelWeightsID']
-        ))
-
-        # returns None
-        return None
-    
-    # deletes the defined ModelWeights row
-    def deleteModelWeightsTable(self, clientAnswer:dict)->None:
-
-        # defines statement to for the deletion of the raw dataset
-        statementeSampleTable='DELETE FROM ModelWeights WHERE ModelWeightsID = ?'
-
-        # executes statement
-        self.updateItem(updateStatement=statementeSampleTable,Values=(clientAnswer['ModelWeightsID'],))
-
-        return None 
-    
-    # fetches the ModelWeights from the database
-    def fetchModelWeights(self)-> dict:
-
-        # fetches the ModelWeights from the database
-        modelWeights=self.fetchInfo(statement='''SELECT * FROM ModelWeights''')
-
-        # returns the ModelWeights
-        return modelWeights

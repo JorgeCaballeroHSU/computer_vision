@@ -150,6 +150,63 @@ def getDataset():
     """Return the most recently registered DatasetID."""
     return latest('Dataset')
 
+class PreparedSampleRequest(BaseModel):
+    """Register a physical mixture under an existing project."""
+    DatasetID: int = Field(gt=0)
+    SampleLabel: str = Field(min_length=1, max_length=255)
+    PreparationDate: str | None = None
+    Description: str | None = None
+
+
+@app.get('/annotation/options')
+def annotation_options():
+    """Load authoritative project, mixture, camera, and PSD choices.
+
+    The browser may remember identifiers, but it must validate them against
+    these database records after every page reload.
+    """
+    with database() as db:
+        return {
+            'datasets': db.fetchInfo("""SELECT DatasetID, ProjectName, MaterialType,
+                Created, Description FROM Dataset ORDER BY DatasetID DESC"""),
+            'mixtures': db.fetchInfo("""SELECT PreparedSampleID, DatasetID,
+                SampleLabel, PreparationDate, Description FROM PreparedSample
+                ORDER BY PreparedSampleID DESC"""),
+            'cameras': db.fetchInfo("""SELECT CameraInfoID, Manufacturer, CameraModel
+                FROM CameraInfo ORDER BY CameraInfoID DESC"""),
+            'materials': db.fetchInfo("""SELECT MaterialTypeID FROM MaterialType
+                ORDER BY MaterialTypeID DESC"""),
+        }
+
+
+@app.post('/prepared-samples', status_code=201)
+def create_prepared_sample(request: PreparedSampleRequest):
+    """Create a physical mixture and return its SQLite-generated identifier.
+
+    A project must already exist. Labels are globally unique under the
+    current schema, so duplicate labels are rejected without overwriting data.
+    """
+    import sqlite3
+    label = request.SampleLabel.strip()
+    if not label:
+        raise HTTPException(422, 'Mixture label cannot be empty')
+    try:
+        with database() as db:
+            with db.transaction():
+                exists = db.fetchInfo('SELECT DatasetID FROM Dataset WHERE DatasetID=?',
+                                      (request.DatasetID,))
+                if not exists:
+                    raise HTTPException(404, 'Project not found')
+                new_id, _ = db.insertItemsTable("""INSERT INTO PreparedSample
+                    (DatasetID, SampleLabel, PreparationDate, Description)
+                    VALUES (?, ?, ?, ?)""",
+                    (request.DatasetID, label, request.PreparationDate or None,
+                     request.Description or None))
+        return {'success': True, 'PreparedSampleID': new_id}
+    except sqlite3.IntegrityError as exc:
+        raise HTTPException(409, 'Mixture label already exists') from exc
+
+
 @app.post('/camera-info')
 def handleCameraInfo(request: TableRequest):
     """Manage camera information."""

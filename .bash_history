@@ -1,17 +1,3 @@
-
-python -c "import tensorflow as tf; print(tf.__version__)"
-
-
-
- source /home/computer_vision/.venv/bin/activate
-python -c "import tensorflow as tf; print(tf.__version__)"
-python -c "import tensorflow as tf; print(tf.__file__)"
-python - <<'PY'
-import torch
-
-print("Torch version:", torch.__version__)
-print("CUDA available:", torch.cuda.is_available())
-
 if torch.cuda.is_available():
     print("GPU count:", torch.cuda.device_count())
     print("GPU name:", torch.cuda.get_device_name(0))
@@ -498,3 +484,17 @@ git merge --no-commit --no-ff ComputerVision/main
 git status
 git status
 git status
+ source /home/computer_vision/.venv/bin/activate
+ source /home/computer_vision/.venv/bin/activate
+ /usr/bin/env /home/computer_vision/.venv/bin/python /home/computer_vision/.vscode-server/extensions/ms-python.debugpy-2026.6.0-linux-x64/bundled/libs/debugpy/adapter/../../debugpy/launcher 34221 -- -m uvicorn main:app --host 0.0.0.0 --port 5000 --reload 
+ cd /home/Bodenverformung/app/backend ; /usr/bin/env /home/computer_vision/.venv/bin/python /home/computer_vision/.vscode-server/extensions/ms-python.debugpy-2026.6.0-linux-x64/bundled/libs/debugpy/adapter/../../debugpy/launcher 48667 -- -m uvicorn main:app --host 0.0.0.0 --port 5000 --reload 
+ source /home/computer_vision/.venv/bin/activate
+ /usr/bin/env /home/computer_vision/.venv/bin/python /home/computer_vision/.vscode-server/extensions/ms-python.debugpy-2026.6.0-linux-x64/bundled/libs/debugpy/adapter/../../debugpy/launcher 45809 -- -m uvicorn main:app --host 0.0.0.0 --port 8000 --reload 
+ cd /home/computer_vision ; /usr/bin/env /home/computer_vision/.venv/bin/python /home/computer_vision/.vscode-server/extensions/ms-python.debugpy-2026.6.0-linux-x64/bundled/libs/debugpy/adapter/../../debugpy/launcher 39917 -- -m uvicorn main:app --host 0.0.0.0 --port 8000 --reload 
+nvidia-smi
+watch -n 1 nvidia-smi
+ source /home/computer_vision/.venv/bin/activate
+ command -v deactivate >/dev/null 2>&1 && deactivate
+ source /home/computer_vision/.venv/bin/activate
+cd /home/Bodenverformung/app/backend
+tail -f training_worker.log

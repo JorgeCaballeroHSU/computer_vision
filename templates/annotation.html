@@ -371,6 +371,17 @@
             <main>
                 <div class="toolbar">
                     <button type="button" id="openFolder">Open photographs</button>
+                        <!--
+                            Allows users to select a local folder containing photographs.
+                            Works over HTTP without requiring the File System Access API.
+                        -->
+                        <input
+                            type="file"
+                            id="photoFolder"
+                            webkitdirectory
+                            multiple
+                            hidden
+                        >
                     <button type="button" id="previous" class="secondary">Previous</button>
                     <button type="button" id="next" class="secondary">Next</button>
                     <button type="button" data-panel="dataset">Project</button>
@@ -380,6 +391,18 @@
                     <button type="button" data-panel="sample">Photograph</button>
                     <button type="button" data-panel="camsizer">CamSizer</button>
                 </div>
+                <!-- Database-backed selection; identifiers stay in JavaScript, not editable fields. -->
+                <section class="status" aria-label="Current annotation context">
+                    <div class="grid">
+                        <div class="field"><label for="projectSelect">Project</label><select id="projectSelect"><option value="">Select a project</option></select></div>
+                        <div class="field"><label for="mixtureSelect">Prepared mixture label</label><select id="mixtureSelect" disabled><option value="">Select a mixture</option></select></div>
+                    </div>
+                    <div class="grid">
+                        <div class="field"><label for="cameraSelect">Camera configuration</label><select id="cameraSelect"><option value="">Select a camera configuration</option></select></div>
+                        <div class="field"><label for="materialSelect">Reference PSD</label><select id="materialSelect"><option value="">Select a PSD record</option></select></div>
+                    </div>
+                    <p id="contextStatus" class="hint" aria-live="polite">Loading registered projects and mixtures...</p>
+                </section>
                 <div class="viewer">
                     <span id="placeholder" class="placeholder">Open a folder of JPEG photographs to begin.</span>
                     <img id="mainImage" alt="Selected experimental photograph" hidden>
@@ -444,7 +467,8 @@
                         CameraInfoID: null,
                         MaterialTypeID: null
                     },
-                    captureTime: null
+                    captureTime: null,
+                    options: {datasets: [], mixtures: [], cameras: [], materials: []}
                 };
                 const api = async (url, options={}) => {
                     const response = await fetch(url, options);
@@ -477,6 +501,73 @@
                     $('message').className = error ? 'error' : 'good';
                 }
                 ;
+                // Persist only identifiers. SQLite remains authoritative for record contents.
+                const CONTEXT_KEY = 'psd.annotation.context.v1';
+                function saveContext() {
+                    try { localStorage.setItem(CONTEXT_KEY, JSON.stringify(state.selected)); }
+                    catch (error) { console.warn('Cannot persist annotation selection', error); }
+                }
+                function restoreContext() {
+                    try { return JSON.parse(localStorage.getItem(CONTEXT_KEY) || '{}') || {}; }
+                    catch { return {}; }
+                }
+                function selectOptions(element, records, idKey, labelKey, selectedID, placeholder) {
+                    element.replaceChildren(new Option(placeholder, ''));
+                    records.forEach(record => element.add(new Option(record[labelKey], String(record[idKey]))));
+                    element.value = records.some(r => r[idKey] === selectedID) ? String(selectedID) : '';
+                }
+                function refreshSelectors() {
+                    const project = $('projectSelect');
+                    const mixture = $('mixtureSelect');
+                    selectOptions(project, state.options.datasets, 'DatasetID', 'ProjectName', state.selected.DatasetID, 'Select a project');
+                    const mixtures = state.options.mixtures.filter(m => m.DatasetID === state.selected.DatasetID);
+                    selectOptions(mixture, mixtures, 'PreparedSampleID', 'SampleLabel', state.selected.PreparedSampleID, 'Select a mixture');
+                    mixture.disabled = !state.selected.DatasetID;
+                    selectOptions($('cameraSelect'), state.options.cameras.map(c => ({...c,
+                        DisplayName: `${c.Manufacturer} ${c.CameraModel} (configuration ${c.CameraInfoID})`})),
+                        'CameraInfoID', 'DisplayName', state.selected.CameraInfoID, 'Select a camera configuration');
+                    selectOptions($('materialSelect'), state.options.materials.map(m => ({...m,
+                        DisplayName: `PSD record ${m.MaterialTypeID}`})),
+                        'MaterialTypeID', 'DisplayName', state.selected.MaterialTypeID, 'Select reference PSD');
+                    const selectedMixture = mixtures.find(m => m.PreparedSampleID === state.selected.PreparedSampleID);
+                    $('contextStatus').textContent = state.selected.DatasetID
+                        ? (selectedMixture ? `Working with mixture: ${selectedMixture.SampleLabel}` : 'Select or register a mixture for this project.')
+                        : 'Select or register a project to begin.';
+                }
+                async function loadContext(restore=false) {
+                    // Reload records from SQLite on each page load or after a registration.
+                    const data = await api('/annotation/options');
+                    state.options = data;
+                    if (restore) {
+                        const saved = restoreContext();
+                        for (const key of Object.keys(state.selected)) {
+                            const value = Number(saved[key]);
+                            state.selected[key] = Number.isInteger(value) && value > 0 ? value : null;
+                        }
+                    }
+                    if (!data.datasets.some(r => r.DatasetID === state.selected.DatasetID)) state.selected.DatasetID = null;
+                    if (!data.mixtures.some(r => r.PreparedSampleID === state.selected.PreparedSampleID && r.DatasetID === state.selected.DatasetID)) state.selected.PreparedSampleID = null;
+                    if (!data.cameras.some(r => r.CameraInfoID === state.selected.CameraInfoID)) state.selected.CameraInfoID = null;
+                    if (!data.materials.some(r => r.MaterialTypeID === state.selected.MaterialTypeID)) state.selected.MaterialTypeID = null;
+                    refreshSelectors();
+                    saveContext();
+                }
+                // Existing acquisition and PSD records remain selectable after reload.
+                for (const [elementID, key] of [['cameraSelect', 'CameraInfoID'], ['materialSelect', 'MaterialTypeID']]) {
+                    $(elementID).addEventListener('change', event => {
+                        state.selected[key] = Number(event.target.value) || null;
+                        saveContext();
+                    });
+                }
+                $('projectSelect').addEventListener('change', event => {
+                    state.selected.DatasetID = Number(event.target.value) || null;
+                    state.selected.PreparedSampleID = null;
+                    refreshSelectors(); saveContext();
+                });
+                $('mixtureSelect').addEventListener('change', event => {
+                    state.selected.PreparedSampleID = Number(event.target.value) || null;
+                    refreshSelectors(); saveContext();
+                });
                 function showPanel(name) {
                     const titles = {
                         dataset: 'Project configuration',
@@ -504,7 +595,7 @@
                     if (name === 'dataset')
                         return `<form>${field('ProjectName', 'Project name', 'text', '', 'required')}<div class="field"><label for="f_MaterialType">Material category</label><select id="f_MaterialType" name="MaterialType"><option value="sand">Sand</option><option value="kies">Gravel</option><option value="mix">Mixed</option></select></div>${field('Created', 'Created', 'date', new Date().toISOString().slice(0, 10))}${field('Description', 'Description', 'text', 'PSD study', 'required')}<button type="submit">Save project</button></form><p class="hint">DatasetID is saved after registration. Select the appropriate physical mixture before uploading a photograph.</p>`;
                     if (name === 'mixture')
-                        return `<form>${field('DatasetID', 'DatasetID', 'number', state.selected.DatasetID ?? '', 'required min="1" step="1"')}${field('SampleLabel', 'Mixture label', 'text', '', 'required pattern="[A-Za-z0-9_.-]+"')}${field('PreparationDate', 'Preparation date', 'date')}${field('Description', 'Preparation notes')}<button type="submit">Register prepared mixture</button></form><p class="hint">A prepared mixture is the physical unit shared by its photographs and CamSizer replicates.</p>`;
+                        return `<form>${field('SampleLabel', 'Mixture label', 'text', '', 'required pattern="[A-Za-z0-9_.-]+"')}${field('PreparationDate', 'Preparation date', 'date')}${field('Description', 'Preparation notes')}<button type="submit">Register prepared mixture</button></form><p class="hint">A prepared mixture is the physical unit shared by its photographs and CamSizer replicates.</p>`;
                     if (name === 'camera')
                         return `<form>${['Manufacturer', 'CameraModel', 'ISO', 'Focus', 'ExposureTime', 'FlashMode', 'FocalLength', 'Objective', 'Extension'].map(x => field(x, x.replace(/([a-z])([A-Z])/g, '$1 $2'), x === 'FocalLength' ? 'number' : 'text', x === 'Manufacturer' ? 'Fujifilm' : x === 'CameraModel' ? 'GFX 100 II' : '', x === 'FocalLength' ? 'required step="any" min="0"' : 'required')).join('')}<button type="submit">Save camera configuration</button></form>`;
                     if (name === 'material') {
@@ -512,9 +603,9 @@
                         return `<form><div class="hint">The current CNN workflow supports the six sand fractions. The 6 mm field has been removed because it is absent from the current database schema. Leave non-applicable fractions empty.</div><div class="grid">${labels.map( ([k,v]) => field(k, `${v} mm [%]`, 'number', '', 'min="0" max="100" step="0.01"')).join('')}</div><div id="total" class="fraction-total">Sum: 0%</div><button type="submit">Save PSD fractions</button></form>`;
                     }
                     if (name === 'sample')
-                        return `<form>${field('DatasetID', 'DatasetID', 'number', state.selected.DatasetID ?? '', 'required min="1"')}${field('PreparedSampleID', 'PreparedSampleID', 'number', state.selected.PreparedSampleID ?? '', 'required min="1"')}${field('CameraInfoID', 'CameraInfoID', 'number', state.selected.CameraInfoID ?? '', 'required min="1"')}${field('MaterialTypeID', 'MaterialTypeID', 'number', state.selected.MaterialTypeID ?? '', 'required min="1"')}${field('CaptureTime', 'Capture time', 'text', state.captureTime ?? '', 'required')}<p class="hint">The original JPEG is registered against the selected physical mixture. Its raw TFRecord is created before preprocessing starts.</p><button type="submit">Register selected photograph</button></form>`;
+                        return `<form><p class="hint">Project and mixture are taken from the selectors above. Camera and PSD are taken from the selectors above.</p>${field('CaptureTime', 'Capture time', 'text', state.captureTime ?? '', 'required')}<p class="hint">The original JPEG is registered against the selected physical mixture. Its raw TFRecord is created before preprocessing starts.</p><button type="submit">Register selected photograph</button></form>`;
                     if (name === 'camsizer')
-                        return `<form>${field('PreparedSampleID', 'PreparedSampleID', 'number', state.selected.PreparedSampleID ?? '', 'required min="1"')}${field('MeasurementType', 'Measurement basis / configuration', 'text', '', 'placeholder="e.g. volume-based p3/Q3"')}${field('MeasurementDate', 'Measurement date', 'date')}<div class="field"><label for="camFiles">CamSizer source files</label><input type="file" id="camFiles" name="files" multiple required accept=".csv,.txt,.xlsx,.xls,.xml,.zip"><small>Attach one or more original measurement files. Assign replicate numbers in the order shown below.</small></div><div id="camFileList"></div><button type="submit">Register CamSizer files</button></form><p class="hint">Files are registered as CamSizerMeasurement records. Parsing p3/Q3 distributions and computing variability require the actual CamSizer export format and are not performed here.</p>`;
+                        return `<form>${field('MeasurementType', 'Measurement basis / configuration', 'text', '', 'placeholder="e.g. volume-based p3/Q3"')}${field('MeasurementDate', 'Measurement date', 'date')}<div class="field"><label for="camFiles">CamSizer source files</label><input type="file" id="camFiles" name="files" multiple required accept=".csv,.txt,.xlsx,.xls,.xml,.zip"><small>Attach one or more original measurement files. Assign replicate numbers in the order shown below.</small></div><div id="camFileList"></div><button type="submit">Register CamSizer files</button></form><p class="hint">Files are registered as CamSizerMeasurement records. Parsing p3/Q3 distributions and computing variability require the actual CamSizer export format and are not performed here.</p>`;
                     return '<p>Unknown panel.</p>';
                 }
                 function updateTotal() {
@@ -567,7 +658,8 @@
                             if (replicates.some(x => !Number.isInteger(x) || x <= 0) || new Set(replicates).size !== replicates.length)
                                 throw Error('Replicate numbers must be positive and unique');
                             const data = new FormData();
-                            data.append('PreparedSampleID', form.elements.PreparedSampleID.value);
+                            if (!state.selected.PreparedSampleID) throw Error('Select a prepared mixture first');
+                            data.append('PreparedSampleID', String(state.selected.PreparedSampleID));
                             data.append('MeasurementType', form.elements.MeasurementType.value);
                             data.append('MeasurementDate', form.elements.MeasurementDate.value);
                             files.forEach( (file, i) => {
@@ -584,7 +676,7 @@
                             return;
                         }
                         if (name === 'sample') {
-                            await uploadSample(readForm(form));
+                            await uploadSample({...readForm(form), ...state.selected});
                             return;
                         }
                         const data = readForm(form);
@@ -599,7 +691,8 @@
                         }
                         let result;
                         if (name === 'mixture') {
-                            data.DatasetID = Number(data.DatasetID);
+                            if (!state.selected.DatasetID) throw Error('Select a project first');
+                            data.DatasetID = state.selected.DatasetID;
                             result = await api('/prepared-samples', {
                                 method: 'POST',
                                 headers: {
@@ -608,6 +701,7 @@
                                 body: JSON.stringify(data)
                             });
                             state.selected.PreparedSampleID = result.PreparedSampleID;
+                            await loadContext();
                         } else {
                             const endpoints = {
                                 dataset: '/dataset',
@@ -621,8 +715,11 @@
                                 material: 'MaterialTypeID'
                             }[name];
                             state.selected[key] = result.lastID;
+                            if (name === 'dataset') state.selected.PreparedSampleID = null;
+                            await loadContext();
                         }
-                        status(`${name} saved. Identifier: ${result.PreparedSampleID ?? result.lastID}`);
+                        saveContext();
+                        status(`${name} saved successfully.`);
                         closePanel();
                     } catch (error) {
                         status(error.message, true);
@@ -711,40 +808,83 @@
                         $('sampleStatus').textContent = 'Lookup unavailable';
                     }
                 }
-                $('openFolder').addEventListener('click', async () => {
-                    try {
-                        const handle = await window.showDirectoryPicker();
-                        state.files = [];
-                        for await(const entry of handle.values())
-                            if (entry.kind === 'file' && /\.jpe?g$/i.test(entry.name))
-                                state.files.push(await entry.getFile());
-                        state.files.sort( (a, b) => a.name.localeCompare(b.name));
-                        state.thumbUrls.forEach(URL.revokeObjectURL);
-                        state.thumbUrls = [];
-                        $('thumbs').replaceChildren();
-                        state.files.forEach( (file, i) => {
-                            const img = document.createElement('img');
-                            const url = URL.createObjectURL(file);
-                            state.thumbUrls.push(url);
-                            img.src = url;
-                            img.alt = file.name;
-                            img.className = 'thumb';
-                            img.addEventListener('click', () => {
-                                state.index = i;
-                                showImage();
-                            }
-                            );
-                            $('thumbs').append(img);
-                        }
+                /**
+                 * Opens the browser's folder-selection dialog.
+                 *
+                 * Uses a standard HTML file input instead of showDirectoryPicker().
+                 * This allows the application to work over HTTP on the university network.
+                 */
+                $('openFolder').addEventListener('click', () => {
+                    $('photoFolder').click();
+                });
+
+
+                /**
+                 * Processes photographs selected from a local folder.
+                 *
+                 * Only JPEG files are accepted.
+                 * Photographs are sorted alphabetically and displayed as thumbnails.
+                 */
+                $('photoFolder').addEventListener('change', async (event) => {
+
+                    const selectedFiles = Array.from(event.target.files || []);
+
+                    // Keep only JPEG photographs from the selected folder.
+                    // Ignore files located in nested subfolders.
+                    state.files = selectedFiles.filter(file => {
+
+                        const relativePath = file.webkitRelativePath || file.name;
+
+                        return (
+                            /\.jpe?g$/i.test(file.name) &&
+                            relativePath.split('/').length === 2
                         );
-                        state.index = 0;
+                    });
+
+                    // Sort photographs alphabetically.
+                    state.files.sort((a, b) => a.name.localeCompare(b.name));
+
+                    // Release previously generated thumbnail URLs.
+                    state.thumbUrls.forEach(URL.revokeObjectURL);
+                    state.thumbUrls = [];
+
+                    // Remove existing thumbnails.
+                    $('thumbs').replaceChildren();
+
+                    // Generate thumbnails for the selected photographs.
+                    state.files.forEach((file, i) => {
+
+                        const img = document.createElement('img');
+
+                        const url = URL.createObjectURL(file);
+
+                        state.thumbUrls.push(url);
+
+                        img.src = url;
+                        img.alt = file.name;
+                        img.className = 'thumb';
+
+                        // Display the selected photograph.
+                        img.addEventListener('click', () => {
+                            state.index = i;
+                            showImage();
+                        });
+
+                        $('thumbs').append(img);
+                    });
+
+                    // Display the first photograph.
+                    state.index = 0;
+
+                    if (state.files.length > 0) {
                         await showImage();
-                    } catch (error) {
-                        if (error.name !== 'AbortError')
-                            status(error.message, true);
+                    } else {
+                        status('No JPEG photographs found in the selected folder.', true);
                     }
-                }
-                );
+
+                    // Allow selecting the same folder again.
+                    event.target.value = '';
+                });
                 $('previous').addEventListener('click', () => {
                     if (state.files.length) {
                         state.index = (state.index - 1 + state.files.length) % state.files.length;
@@ -759,6 +899,7 @@
                     }
                 }
                 );
+                loadContext(true).catch(error => status(`Unable to restore annotation records: ${error.message}`, true));
                 document.querySelectorAll('[data-panel]').forEach(button => button.addEventListener('click', () => showPanel(button.dataset.panel)));
                 $('closeDrawer').addEventListener('click', closePanel);
                 $('backdrop').addEventListener('click', closePanel);

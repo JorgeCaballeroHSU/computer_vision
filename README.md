@@ -1,4 +1,3 @@
-bash -lc cat > /mnt/data/README.md <<'EOF'
 # GrainLens
 
 **Computer vision for particle-size distribution estimation from photographs of unconsolidated sandy soils**

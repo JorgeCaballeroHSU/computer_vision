@@ -11,6 +11,7 @@ calling pipeline. Existing TFRecords must not be overwritten.
 import os
 import math
 import tensorflow as tf
+from app.Preprocessing.PhotoInput import decode as decode_photo
 
 
 class TFRecorder:
@@ -21,7 +22,6 @@ class TFRecorder:
         numFractions: Expected number of PSD output values, default six.
     """
     def __init__(self, tfrecordDir: str, numFractions: int = 6):
-        """Configure the record directory and expected PSD vector length."""
         if not isinstance(tfrecordDir, str) or not tfrecordDir.strip():
             raise ValueError('tfrecordDir must be a nonempty string')
         if type(numFractions) is not int or numFractions <= 0:
@@ -89,8 +89,7 @@ class TFRecorder:
 
     def readAndDecode(self, fileName: str) -> tf.Tensor:
         """Read a JPEG as RGB float32 normalized from uint8 to [0,1]."""
-        image = tf.image.decode_jpeg(tf.io.read_file(fileName), channels=3)
-        return tf.image.convert_image_dtype(image, tf.float32)
+        return decode_photo(fileName)
 
     def createTFRecord(self, fileName: str, label: str, materialType) -> bytes:
         """Create a serialized Example from an original JPEG without writing it."""

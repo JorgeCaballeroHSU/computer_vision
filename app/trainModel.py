@@ -32,6 +32,7 @@ import tensorflow as tf
 import keras
 
 from app.Database.Database import Database
+from app.Preprocessing.ProcessingConfig import load as load_processing
 from app.CNN.Models import ModelFactory, loadModel
 from app.Preprocessing.TFRecorder import TFRecorder
 from app.Preprocessing.ModelInput import preprocessForModel
@@ -394,6 +395,10 @@ def trainModel(clientAnswer: dict, dbFile: str) -> dict:
     validation metrics are measured after reloading the best saved weights.
     """
     config = _validate_config(clientAnswer)
+    config['preprocessingSettings'] = load_processing(dbFile, config['DatasetID'])
+    config['tileStride'] = config['preprocessingSettings']['tileStride']
+    config['preprocessingSettings'] = load_processing(dbFile, config['DatasetID'])
+    config['tileStride'] = config['preprocessingSettings']['tileStride']
     # Set all random states before constructing datasets or CNN variables.
     keras.utils.set_random_seed(config["TrainingSeed"])
     tf.config.experimental.enable_op_determinism()

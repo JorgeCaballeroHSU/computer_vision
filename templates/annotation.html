@@ -351,11 +351,9 @@
                 }
             }
         </style>
-        <!-- Client-side folder selection and database workflow -->
         <script src="/static/exif-js.js" defer></script>
     </head>
     <body>
-        <!-- Page header and workflow logos -->
         <header>
             <div class="logos">
                 <img src="/static/Geotechnical Department.png" alt="Geotechnical Department">
@@ -368,8 +366,6 @@
                 <img src="/static/Uni-Logo.jpeg" alt="University logo">
             </div>
         </header>
-
-        <!-- Photograph browser and annotation workspace -->
         <div class="shell">
             <aside id="thumbs" aria-label="Photograph thumbnails"></aside>
             <main>
@@ -394,6 +390,7 @@
                     <button type="button" data-panel="material">PSD fractions</button>
                     <button type="button" data-panel="sample">Photograph</button>
                     <button type="button" data-panel="camsizer">CamSizer</button>
+                    <button type="button" data-panel="processing">Preprocessing configuration</button>
                 </div>
                 <!-- Database-backed selection; identifiers stay in JavaScript, not editable fields. -->
                 <section class="status" aria-label="Current annotation context">
@@ -430,8 +427,6 @@
             </main>
         </div>
         <div id="backdrop"></div>
-
-        <!-- Context-specific annotation dialog -->
         <section class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle">
             <div class="drawer-header">
                 <h2 id="drawerTitle">Details</h2>
@@ -439,8 +434,6 @@
             </div>
             <div class="drawer-content" id="panelContent"></div>
         </section>
-
-        <!-- Project and institution footer -->
         <footer>
             <div class="footer-left">
                 <strong>Betreuer</strong>
@@ -463,8 +456,6 @@
         <script>
             ( () => {
                 'use strict';
-
-                // Browser-side annotation state mirrors only validated database identifiers.
                 const $ = id => document.getElementById(id);
                 const state = {
                     files: [],
@@ -585,7 +576,8 @@
                         camera: 'Camera characteristics',
                         material: 'Nominal PSD fractions',
                         sample: 'Photograph registration',
-                        camsizer: 'CamSizer measurements'
+                        camsizer: 'CamSizer measurements',
+                        processing: 'Preprocessing configuration'
                     };
                     $('drawerTitle').textContent = titles[name];
                     $('panelContent').innerHTML = panel(name);
@@ -596,21 +588,95 @@
                         $('panelContent').querySelectorAll('input[type=number]').forEach(x => x.addEventListener('input', updateTotal));
                     if (name === 'camsizer')
                         $('camFiles').addEventListener('change', updateCamFiles);
+                    populateSelectedFields(name);
+                    if (name === 'processing') loadProcessingSettings();
+                    if (name === 'camsizer') loadCamSizerRecords();
+                    if (name === 'dataset' || name === 'mixture') {
+                        const id = name === 'dataset' ? state.selected.DatasetID : state.selected.PreparedSampleID;
+                        if (id) {
+                            const button = document.createElement('button');
+                            button.type = 'button'; button.textContent = 'Delete selected ' + (name === 'dataset' ? 'project' : 'mixture');
+                            button.style.marginTop = '1rem';
+                            button.addEventListener('click', () => deleteSelected(name, id));
+                            $('panelContent').append(button);
+                        }
+                    }
                 }
                 function closePanel() {
                     $('drawer').classList.remove('open');
                     $('backdrop').classList.remove('show');
                 }
+                // Existing values are a starting point for NEW registrations, never updates.
+                function populateSelectedFields(name) {
+                    const config = {
+                        dataset: ['datasets','DatasetID'], mixture: ['mixtures','PreparedSampleID'],
+                        camera: ['cameras','CameraInfoID'], material: ['materials','MaterialTypeID']
+                    }[name];
+                    if (!config) return;
+                    const record = state.options[config[0]].find(x => x[config[1]] === state.selected[config[1]]);
+                    if (!record) return;
+                    for (const [key, value] of Object.entries(record)) {
+                        const el = document.getElementById('f_' + key);
+                        if (el && value != null) el.value = key.toLowerCase().includes('date') || key === 'Created'
+                            ? String(value).slice(0,10) : String(value);
+                    }
+                    if (name === 'material') {
+                        if (!state.selected.PreparedSampleID) {
+                            $('panelContent').querySelectorAll('input[type=number]').forEach(input => input.value = '');
+                        } else {
+                            api(`/annotation/mixtures/${state.selected.PreparedSampleID}/psd`)
+                                .then(psd => { if (psd) for (const [key,value] of Object.entries(psd)) {
+                                    const el = document.getElementById('f_' + key);
+                                    if (el && value != null) el.value = value;
+                                } updateTotal(); })
+                                .catch(error => status(error.message,true));
+                        }
+                    }
+                }
+                async function deleteSelected(name, id) {
+                    const label = name === 'dataset' ? 'PROJECT' : 'PREPARED MIXTURE';
+                    if (!confirm(`Delete ${label} ${id} and its dependent records? This cannot be undone. Back up your database first.`)) return;
+                    try {
+                        const url = name === 'dataset' ? `/annotation/projects/${id}` : `/annotation/mixtures/${id}`;
+                        await api(url, {method:'DELETE'});
+                        if (name === 'dataset') { state.selected.DatasetID = null; state.selected.PreparedSampleID = null; }
+                        else state.selected.PreparedSampleID = null;
+                        await loadContext(); closePanel();
+                        status(`${label} deleted from database. Files on disk are retained for manual review.`);
+                    } catch (error) { status(error.message, true); }
+                }
+                async function loadCamSizerRecords() {
+                    const box = document.createElement('div');
+                    box.className = 'hint'; $('panelContent').prepend(box);
+                    const id = state.selected.PreparedSampleID;
+                    if (!id) { box.textContent = 'Select a prepared mixture first.'; return; }
+                    try {
+                        const records = await api(`/annotation/mixtures/${id}/camsizer`);
+                        box.textContent = records.length ? `Registered CamSizer files: ${records.map(r => r.FilePath || r.CamSizerMeasurementID).join(' | ')}` : 'No measurements registered for this mixture.';
+                    } catch (error) { box.textContent = error.message; }
+                }
                 function panel(name) {
                     if (name === 'dataset')
-                        return `<form>${field('ProjectName', 'Project name', 'text', '', 'required')}<div class="field"><label for="f_MaterialType">Material category</label><select id="f_MaterialType" name="MaterialType"><option value="sand">Sand</option><option value="kies">Gravel</option><option value="mix">Mixed</option></select></div>${field('Created', 'Created', 'date', new Date().toISOString().slice(0, 10))}${field('Description', 'Description', 'text', 'PSD study', 'required')}<button type="submit">Save project</button></form><p class="hint">DatasetID is saved after registration. Select the appropriate physical mixture before uploading a photograph.</p>`;
+                        return `<form>${field('ProjectName', 'Project name', 'text', '', 'required')}<div class="field"><label for="f_MaterialType">Material category</label><select id="f_MaterialType" name="MaterialType"><option value="sand">Sand</option><option value="kies">Gravel</option><option value="mix">Mixed</option></select></div>${field('Created', 'Created', 'date', new Date().toISOString().slice(0, 10))}${field('Description', 'Description', 'text', 'PSD study', 'required')}<button type="submit">Save as new project</button></form><p class="hint">DatasetID is saved after registration. Select the appropriate physical mixture before uploading a photograph.</p>`;
                     if (name === 'mixture')
-                        return `<form>${field('SampleLabel', 'Mixture label', 'text', '', 'required pattern="[A-Za-z0-9_.-]+"')}${field('PreparationDate', 'Preparation date', 'date')}${field('Description', 'Preparation notes')}<button type="submit">Register prepared mixture</button></form><p class="hint">A prepared mixture is the physical unit shared by its photographs and CamSizer replicates.</p>`;
+                        return `<form>${field('SampleLabel', 'Mixture label', 'text', '', 'required pattern="[A-Za-z0-9_.-]+"')}${field('PreparationDate', 'Preparation date', 'date')}${field('Description', 'Preparation notes')}<button type="submit">Save as new prepared mixture</button></form><p class="hint">A prepared mixture is the physical unit shared by its photographs and CamSizer replicates.</p>`;
                     if (name === 'camera')
                         return `<form>${['Manufacturer', 'CameraModel', 'ISO', 'Focus', 'ExposureTime', 'FlashMode', 'FocalLength', 'Objective', 'Extension'].map(x => field(x, x.replace(/([a-z])([A-Z])/g, '$1 $2'), x === 'FocalLength' ? 'number' : 'text', x === 'Manufacturer' ? 'Fujifilm' : x === 'CameraModel' ? 'GFX 100 II' : '', x === 'FocalLength' ? 'required step="any" min="0"' : 'required')).join('')}<button type="submit">Save camera configuration</button></form>`;
                     if (name === 'material') {
                         const labels = [['mm0063', '0.063'], ['mm0125', '0.125'], ['mm0250', '0.250'], ['mm0400', '0.400'], ['mm0500', '0.500'], ['mm1000', '1.000'], ['mm2000', '2.000'], ['mm4000', '4.000'], ['mm8000', '8.000'], ['mm1600', '16.000'], ['mm3200', '32.000']];
                         return `<form><div class="hint">The current CNN workflow supports the six sand fractions. The 6 mm field has been removed because it is absent from the current database schema. Leave non-applicable fractions empty.</div><div class="grid">${labels.map( ([k,v]) => field(k, `${v} mm [%]`, 'number', '', 'min="0" max="100" step="0.01"')).join('')}</div><div id="total" class="fraction-total">Sum: 0%</div><button type="submit">Save PSD fractions</button></form>`;
+                    }
+                    if (name === 'processing') {
+                        const defaults = {tileSize:512, tileStride:206, padding:'VALID', baseSeed:42,
+                            brightness:0.1, contrast:0.5, saturation:0.25, hue:0.1};
+                        const labels = {tileSize:'Tile size (px)',tileStride:'Tile stride (px)',padding:'Padding',
+                            baseSeed:'Augmentation seed',brightness:'Brightness',contrast:'Contrast',
+                            saturation:'Saturation',hue:'Hue'};
+                        return `<form>${Object.entries(defaults).map(([key,value]) =>
+                            field(key,labels[key],key === 'padding' ? 'text' : 'number',value, key === 'tileSize' || key === 'padding'
+                                ? 'readonly' : 'required step="any" min="0"')).join('')}
+                            <p class="hint">Settings belong to the selected project. Tile size and padding are fixed for model compatibility. Once processing has begun, settings are locked to preserve reproducibility.</p>
+                            <button type="submit">Save preprocessing configuration</button></form>`;
                     }
                     if (name === 'sample')
                         return `<form><p class="hint">Project and mixture are taken from the selectors above. Camera and PSD are taken from the selectors above.</p>${field('CaptureTime', 'Capture time', 'text', state.captureTime ?? '', 'required')}<p class="hint">The original JPEG is registered against the selected physical mixture. Its raw TFRecord is created before preprocessing starts.</p><button type="submit">Register selected photograph</button></form>`;
@@ -654,12 +720,44 @@
                     }
                     return result;
                 }
+                // Load the effective backend configuration, not cached browser defaults.
+                async function loadProcessingSettings() {
+                    if (!state.selected.DatasetID) {
+                        status('Select a project to configure preprocessing.', true);
+                        return;
+                    }
+                    try {
+                        const settings = await api(`/preprocessing/config/${state.selected.DatasetID}`);
+                        for (const [key,value] of Object.entries(settings)) {
+                            const input = document.getElementById('f_' + key);
+                            if (input) input.value = value;
+                        }
+                    } catch (error) { status(error.message, true); }
+                }
                 async function submitPanel(event, name) {
                     event.preventDefault();
                     const form = event.currentTarget;
                     const button = form.querySelector('button[type=submit]');
                     button.disabled = true;
                     try {
+                        if (name === 'processing') {
+                            if (!state.selected.DatasetID) throw Error('Select a project first');
+                            const raw = readForm(form);
+                            const settings = {};
+                            for (const [key,value] of Object.entries(raw)) {
+                                settings[key] = key === 'padding' ? value : Number(value);
+                                if (key !== 'padding' && !Number.isFinite(settings[key]))
+                                    throw Error(`Invalid ${key}`);
+                            }
+                            for (const key of ['tileSize','tileStride','baseSeed'])
+                                if (!Number.isSafeInteger(settings[key])) throw Error(`${key} must be an integer`);
+                            await api('/preprocessing/config', {
+                                method:'POST', headers:{'Content-Type':'application/json'},
+                                body:JSON.stringify({DatasetID:state.selected.DatasetID,settings})
+                            });
+                            status('Preprocessing configuration saved for the selected project.');
+                            closePanel(); return;
+                        }
                         if (name === 'camsizer') {
                             const files = [...$('camFiles').files];
                             if (!files.length)
@@ -693,9 +791,11 @@
                         if (name === 'camera')
                             data.FocalLength = Number(data.FocalLength);
                         if (name === 'material') {
+                            if (!state.selected.PreparedSampleID) throw Error('Select a prepared mixture first');
+                            data.PreparedSampleID = state.selected.PreparedSampleID;
                             for (const key of Object.keys(data))
-                                data[key] = data[key] === '' ? null : Number(data[key]);
-                            const sum = Object.values(data).reduce( (a, v) => a + (v ?? 0), 0);
+                                if (key !== 'PreparedSampleID') data[key] = data[key] === '' ? null : Number(data[key]);
+                            const sum = ['mm0063','mm0125','mm0250','mm0400','mm0500','mm1000'].reduce((total, key) => total + (data[key] ?? 0), 0);
                             if (Math.abs(sum - 100) > .1)
                                 throw Error('PSD fractions must sum to approximately 100%');
                         }

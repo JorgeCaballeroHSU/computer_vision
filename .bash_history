@@ -1,19 +1,3 @@
- cd /home/Bodenverformung/app/backend ; /usr/bin/env /home/computer_vision/.venv/bin/python /home/computer_vision/.vscode-server/extensions/ms-python.debugpy-2026.6.0-linux-x64/bundled/libs/debugpy/adapter/../../debugpy/launcher 57451 -- -m uvicorn main:app --host 0.0.0.0 --port 5000 
-python -c "import main"
-echo $?
-pip show tensorflow
-pip show tf_nightly
-pip show keras
-pip show keras-nightly
-python - <<'PY'
-import tensorflow as tf
-
-print("module:", tf)
-print("file:", getattr(tf, "__file__", None))
-print("version:", getattr(tf, "__version__", None))
-PY
-
-python -X faulthandler -c "import main"
 clear
 python -c "import triton; print(triton.__version__)"
 python -c "import torch; import triton; print(torch.__version__, triton.__version__)"
@@ -497,4 +481,20 @@ tail -f training_worker.log
 tail -f training_worker.log
 cd /home/Bodenverformung/app/backend
 tail -f training_worker.log
+ source /home/computer_vision/.venv/bin/activate
+ source /home/computer_vision/.venv/bin/activate
+uvicorn main:app --host 0.0.0.0 --port 5000 --reload
+clear
+cd~
+cd ~
+clear
+uvicorn main:app --host 0.0.0.0 --port 5000 --reload
+uvicorn main:app --host 0.0.0.0 --port 5000 --reload
+uvicorn main:app --host 0.0.0.0 --port 5000 --reload
+uvicorn main:app --host 0.0.0.0 --port 5000 --reload
+uvicorn main:app --host 0.0.0.0 --port 5000 --reload
+export GRAINLENS_DATA_ROOT="/mnt/d/01 Picture"
+uvicorn main:app --host 0.0.0.0 --port 5000 --reload
+uvicorn main:app --host 0.0.0.0 --port 5000 --reload
+uvicorn main:app --host 0.0.0.0 --port 5000 --reload
  source /home/computer_vision/.venv/bin/activate

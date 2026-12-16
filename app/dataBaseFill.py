@@ -21,7 +21,8 @@ cross-process coordination remain TODOs for the application integration.
 """
 
 import hashlib
-import sqlite3
+from app.Preprocessing.PhotoInput import decode as decode_photo
+from app.Preprocessing.ProcessingConfig import load as load_processing
 import json
 import logging
 import os
@@ -184,30 +185,32 @@ def dataBaseFill(clientAnswer: dict, action: str, file, dbFile: str) -> dict:
         mixture = _one(db, """SELECT SampleLabel FROM PreparedSample
             WHERE PreparedSampleID=? AND DatasetID=?""", (mixture_id, dataset_id))
         _one(db, "SELECT CameraInfoID FROM CameraInfo WHERE CameraInfoID=?", (camera_id,))
-        _one(db, "SELECT MaterialTypeID FROM MaterialType WHERE MaterialTypeID=?", (material_id,))
-        # An existing photograph is not an error on a repeated upload.
-        # Compare bytes before accepting an existing timestamp as the same photo.
+        _one(db, "SELECT MaterialTypeID FROM MaterialType WHERE MaterialTypeID=? AND PreparedSampleID=?",
+             (material_id, mixture_id))
+        # An exact repeat returns the original SampleID; never insert a duplicate.
         existing = db.fetchInfo("""SELECT SampleID, Label, FilePath, PreparedSampleID,
-            MaterialTypeID, TFRecordingID FROM Sample
-            WHERE CaptureTime=? AND DatasetID=? AND CameraInfoID=?""",
-            (capture_time, dataset_id, camera_id))
+            MaterialTypeID, TFRecordingID FROM Sample WHERE CaptureTime=?
+            AND DatasetID=? AND CameraInfoID=?""", (capture_time, dataset_id, camera_id))
         if existing:
             row = existing[0]
-            if row["PreparedSampleID"] != mixture_id or row["MaterialTypeID"] != material_id:
-                raise ValueError("Capture time already belongs to a different mixture or PSD")
             position = file.file.tell()
             incoming = hashlib.sha256()
-            for block in iter(lambda: file.file.read(1024 * 1024), b""):
+            for block in iter(lambda: file.file.read(1024 * 1024), b''):
                 incoming.update(block)
             file.file.seek(position)
-            if not os.path.isfile(row["FilePath"]) or incoming.hexdigest() != _sha256(row["FilePath"]):
-                raise ValueError("Another photograph already uses this capture time and camera; verify metadata")
-            return {"success": True, "SampleID": row["SampleID"], "label": row["Label"],
-                    "path": row["FilePath"], "existing": True,
-                    "TFRecordingID": row["TFRecordingID"]}
+            if (row['PreparedSampleID'] != mixture_id or row['MaterialTypeID'] != material_id
+                or not os.path.isfile(row['FilePath'])
+                or incoming.hexdigest() != _sha256(row['FilePath'])):
+                raise ValueError('Capture timestamp is already registered to a different photograph or context')
+            return {'success': True, 'existing': True, 'SampleID': row['SampleID'],
+                    'label': row['Label'], 'path': row['FilePath'],
+                    'TFRecordingID': row['TFRecordingID']}
         # Directory selection uses the explicit DatasetID, not the latest row.
         destination_dir = Path(dbFile=dbFile, datasetID=dataset_id).loadPath("image")
-        fd, temporary = tempfile.mkstemp(prefix=".pending_sample_", suffix=".jpg",
+        extension = os.path.splitext(file.filename or '')[1].lower()
+        if extension not in ('.jpg', '.jpeg', '.raf'):
+            raise ValueError('Only JPEG and RAF photographs are supported')
+        fd, temporary = tempfile.mkstemp(prefix=".pending_sample_", suffix=extension,
                                           dir=destination_dir)
         with os.fdopen(fd, "wb") as output:
             total = 0
@@ -219,7 +222,8 @@ def dataBaseFill(clientAnswer: dict, action: str, file, dbFile: str) -> dict:
         if total == 0:
             raise ValueError("Uploaded image is empty")
         # Verify JPEG bytes, not the client-provided extension.
-        tf.image.decode_jpeg(tf.io.read_file(temporary), channels=3)
+        decoded = decode_photo(temporary)
+        tf.debugging.assert_equal(tf.shape(decoded)[-1], 3)
 
         with db.transaction():
             temp_label = f"PENDING_{uuid.uuid4().hex}"
@@ -238,7 +242,7 @@ def dataBaseFill(clientAnswer: dict, action: str, file, dbFile: str) -> dict:
             ):
                 raise ValueError("PreparedSample.SampleLabel is not filename-safe")
             label = f"{prefix}_IMG_{sample_id:06d}"
-            final_path = os.path.join(destination_dir, addDataType(label, "jpg"))
+            final_path = os.path.join(destination_dir, addDataType(label, extension.lstrip('.')))
             # Hard-link avoids clobbering an existing photograph.
             os.link(temporary, final_path)
             created_final = True
@@ -266,7 +270,7 @@ def dataBaseFill(clientAnswer: dict, action: str, file, dbFile: str) -> dict:
 
 def _augment(db: Database, recorder: TFRecorder, image: tf.Tensor,
              targets: list[float], preprocessing_id: int, source_label: str,
-             method: str, output_dir: str) -> None:
+             method: str, output_dir: str, settings: dict | None = None) -> None:
     """Create and register one augmentation synchronously.
 
     Existing records are reused only when the output file exists and its
@@ -292,17 +296,20 @@ def _augment(db: Database, recorder: TFRecorder, image: tf.Tensor,
     if os.path.lexists(destination):
         raise FileExistsError(f"Unregistered augmentation already exists: {destination}")
 
-    seed = _seed(source_label, method, AUGMENTATION_BASE_SEED)
+    settings = settings or load_processing(db._filePath, _source_record(db, preprocessing_id)['DatasetID'])
+    base_seed = settings['baseSeed']
+    colors = {k: settings[k] for k in COLOR_PARAMETERS}
+    seed = _seed(source_label, method, base_seed)
     if method == "flippinghorizontal":
         augmented = Flipping(flipType="horizontal").flip(image)
-        parameters = {"direction": "horizontal", "baseSeed": AUGMENTATION_BASE_SEED}
+        parameters = {"direction": "horizontal", "baseSeed": base_seed}
     elif method == "flippingvertical":
         augmented = Flipping(flipType="vertical").flip(image)
-        parameters = {"direction": "vertical", "baseSeed": AUGMENTATION_BASE_SEED}
+        parameters = {"direction": "vertical", "baseSeed": base_seed}
     else:
-        augmented = ColorDistortion(**COLOR_PARAMETERS, seed=AUGMENTATION_BASE_SEED).distortColors(
+        augmented = ColorDistortion(**colors, seed=base_seed).distortColors(
             image=image, seed=seed)
-        parameters = {**COLOR_PARAMETERS, "baseSeed": AUGMENTATION_BASE_SEED}
+        parameters = {**colors, "baseSeed": base_seed}
     augmented = _validate_rgb(augmented)
     payload = recorder.createTFRecordFromTensor(augmented, label, targets)
     created = False
@@ -336,7 +343,9 @@ def _preprocess_dataset(dataset_id: int, db_file: str) -> None:
     db = _open_database(db_file)
     try:
         output_dir = Path(dbFile=db_file, datasetID=dataset_id).loadPath("tfrecord")
-        tiler = Tailing(size=TILE_SIZE, stride=TILE_STRIDE)
+        settings = load_processing(db_file, dataset_id)
+        tile_size, tile_stride = settings['tileSize'], settings['tileStride']
+        tiler = Tailing(size=tile_size, stride=tile_stride)
         sources = db.fetchInfo("""
             SELECT T.TFRecordingID, T.Label, T.FilePath,
                    T.RepresentationVersion, S.PreparedSampleID
@@ -358,7 +367,7 @@ def _preprocess_dataset(dataset_id: int, db_file: str) -> None:
             for image, _, target_tensor in recorder.readTFRecord(source["FilePath"]):
                 image = _validate_rgb(image)
                 height, width = int(tf.shape(image)[0]), int(tf.shape(image)[1])
-                if height < TILE_SIZE or width < TILE_SIZE:
+                if height < tile_size or width < tile_size:
                     raise ValueError(f"Source image too small: {source['FilePath']}")
                 tiles = tiler.tailing(image)
                 targets = target_tensor.numpy().tolist()
@@ -398,7 +407,7 @@ def _preprocess_dataset(dataset_id: int, db_file: str) -> None:
                                     VALUES (?, ?, ?, ?, ?, ?)
                                 """, ("tailing", tile_path, tile_label,
                                       REPRESENTATION_VERSION, _sha256(tile_path),
-                                      json.dumps(TILING_PARAMETERS, sort_keys=True)))
+                                      json.dumps({'size': tile_size, 'stride': tile_stride, 'padding': 'VALID'}, sort_keys=True)))
                                 db.insertItemsTable("""INSERT INTO JunctionPre
                                     (TFRecordingID, PreprocessingID) VALUES (?, ?)""",
                                     (source["TFRecordingID"], preprocessing_id))
@@ -409,7 +418,7 @@ def _preprocess_dataset(dataset_id: int, db_file: str) -> None:
                     # Complete all augmentations before moving to the next tile.
                     for method in METHODS:
                         _augment(db, recorder, tile, targets, preprocessing_id,
-                                 tile_label, method, output_dir)
+                                 tile_label, method, output_dir, settings)
         logger.info("Preprocessing completed for DatasetID=%s", dataset_id)
     finally:
         db.closeConnection()

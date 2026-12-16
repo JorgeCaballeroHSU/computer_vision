@@ -11,6 +11,7 @@ Integration in main.py:
 The router reads PSD_DATABASE_PATH or the same default used in main.py.
 """
 import os
+import re
 import csv
 import io
 import math
@@ -79,7 +80,7 @@ def parse_xld(path: str) -> list[tuple]:
         raise ValueError('Unsupported CamSizer text encoding') from exc
     rows = list(csv.reader(io.StringIO(text), delimiter='\t'))
     header = next((i for i, row in enumerate(rows)
-                   if row and row[0].strip().casefold() in ('grössenklasse', 'groessenklasse')), None)
+                   if row and row[0].strip().casefold() in ('größenklasse', 'grössenklasse', 'groessenklasse')), None)
     if header is None:
         raise ValueError('CamSizer Größenklasse table header not found')
     names = [cell.strip().casefold().replace(' ', '') for cell in rows[header]]
@@ -106,6 +107,84 @@ def parse_xld(path: str) -> list[tuple]:
     if not result or abs(sum(row[2] for row in result) - 100) > 0.5:
         raise ValueError('CamSizer p3 percentages do not sum to approximately 100%')
     return result
+
+
+def parse_xld_bytes(raw: bytes) -> list[tuple]:
+    """Read the original UTF-16, tab-separated CamSizer size distribution.
+
+    The export uses decimal commas and includes summary rows before the
+    'Größenklasse' header. Return the nine numeric database columns in order.
+    Reject malformed distributions instead of registering incomplete data.
+    """
+    try:
+        text = raw.decode('utf-16') if raw.startswith((b'\xff\xfe', b'\xfe\xff')) else raw.decode('utf-8-sig')
+    except UnicodeError as exc:
+        raise ValueError('Unsupported CamSizer text encoding') from exc
+    rows = list(csv.reader(io.StringIO(text), delimiter='\t'))
+    header = next((i for i, row in enumerate(rows)
+                   if row and row[0].strip().casefold() in ('größenklasse', 'grössenklasse', 'groessenklasse')), None)
+    if header is None:
+        raise ValueError('CamSizer Größenklasse table header not found')
+    names = [cell.strip().casefold().replace(' ', '') for cell in rows[header]]
+    if len(names) < 8 or names[2:4] != ['p3[%]', 'q3[%]']:
+        raise ValueError('Unexpected CamSizer distribution column order')
+    result = []
+    for line in rows[header + 1:]:
+        if not line or not any(cell.strip() for cell in line):
+            continue
+        if len(line) < 8:
+            raise ValueError('Incomplete CamSizer distribution row')
+        try:
+            values = [float(cell.strip().replace(',', '.')) for cell in line[:7]]
+            pdn = int(line[7].strip())
+        except ValueError as exc:
+            raise ValueError('Invalid numeric value in CamSizer distribution') from exc
+        lo, hi, p3, q3, spht, symm, bl = values
+        if (not all(map(math.isfinite, values)) or lo < 0 or hi <= lo or
+                not 0 <= p3 <= 100 or not 0 <= q3 <= 100 or pdn < 0):
+            raise ValueError('Invalid CamSizer interval or measurement')
+        if result and (lo < result[-1][1] or q3 + 0.02 < result[-1][3]):
+            raise ValueError('Overlapping intervals or decreasing cumulative Q3')
+        result.append((lo, hi, p3, q3, spht, symm, bl, pdn))
+    if not result or abs(sum(row[2] for row in result) - 100) > 0.5:
+        raise ValueError('CamSizer p3 percentages do not sum to approximately 100%')
+    return result
+
+
+def parse_xld_metadata(raw: bytes) -> dict[str, str | None]:
+    """Extract existing measurement fields from a CamSizer XLD header.
+
+    CamSizer's first data row contains the source RDF, AFG configuration,
+    measurement basis, date, time and duration. Nothing is written to disk.
+    """
+    try:
+        text = raw.decode('utf-16') if raw.startswith((b'\xff\xfe', b'\xfe\xff')) else raw.decode('utf-8-sig')
+    except UnicodeError as exc:
+        raise ValueError('Unsupported CamSizer metadata encoding') from exc
+    rows = list(csv.reader(io.StringIO(text), delimiter='\t'))
+    header = next((i for i, row in enumerate(rows) if row and
+                   row[0].strip().casefold() in ('größenklasse', 'grössenklasse', 'groessenklasse')), len(rows))
+    preamble = rows[:header]
+    source_row = next((row for row in preamble if len(row) >= 4 and
+                       any(cell.strip().lower().endswith('.rdf') for cell in row)), None)
+    if not source_row:
+        raise ValueError('CamSizer source metadata row not found')
+    rdf_index = next(i for i, value in enumerate(source_row) if value.strip().lower().endswith('.rdf'))
+    cells = [value.strip() for value in source_row[rdf_index:]]
+    if len(cells) < 4 or not cells[1].lower().endswith('.afg'):
+        raise ValueError('CamSizer configuration (.afg) missing')
+    date = next((value for value in cells[2:] if re.fullmatch(r'\d{4}/\d{2}/\d{2}', value)), None)
+    if date is None:
+        raise ValueError('CamSizer measurement date missing')
+    from datetime import date as Date
+    try:
+        Date.fromisoformat(date.replace('/', '-'))
+    except ValueError as exc:
+        raise ValueError('Invalid CamSizer measurement date') from exc
+    return {'source': cells[0], 'configuration': cells[1],
+            'basis': cells[2], 'date': date.replace('/', '-'),
+            'time': next((v for v in cells[3:] if re.fullmatch(r'\d{1,2}:\d{2}(?::\d{2})?', v)), None),
+            'duration': next((v for v in cells[3:] if re.search(r'\d+\s*min', v)), None)}
 
 
 def refresh_variability(db: Database, prepared_id: int) -> None:
@@ -140,87 +219,57 @@ def refresh_variability(db: Database, prepared_id: int) -> None:
 @router.post('/camsizer/measurements')
 async def register_camsizer_measurements(
     PreparedSampleID: int = Form(...),
-    MeasurementType: str = Form(''),
-    MeasurementDate: str = Form(''),
     replicateNumbers: list[int] = Form(...),
     files: list[UploadFile] = File(...),
 ):
-    """Store original CamSizer files and register each replicate.
+    """Parse XLD uploads in memory and store only existing CamSizer columns.
 
-    Every file is given a unique server-side name; its original filename is
-    preserved in CamSizerMeasurement.FileName. The database transaction covers
-    all replicate records. Newly created files are removed on SQL failure.
+    FilePath is an existing required column; it stores a non-filesystem marker
+    identifying the upload, not a path to a saved server-side copy.
     """
     if PreparedSampleID <= 0 or not files or len(files) != len(replicateNumbers):
-        raise HTTPException(422, 'Provide one positive replicate number per file')
+        raise HTTPException(422, 'One replicate number is required per file')
     if len(set(replicateNumbers)) != len(replicateNumbers) or any(n <= 0 for n in replicateNumbers):
         raise HTTPException(422, 'Replicate numbers must be unique and positive')
-    with connection() as db:
-        rows = db.fetchInfo('SELECT PreparedSampleID FROM PreparedSample WHERE PreparedSampleID=?',
-                            (PreparedSampleID,))
-    if len(rows) != 1:
-        raise HTTPException(404, 'Prepared mixture not found')
-    directory = CAM_DIR / str(PreparedSampleID)
-    directory.mkdir(parents=True, exist_ok=True)
-    written = []
-    records = []
-    committed = False
+    prepared = []
     try:
-        for file, number in zip(files, replicateNumbers):
+        for file, replicate in zip(files, replicateNumbers):
             original = Path(file.filename or '').name
-            suffix = Path(original).suffix.lower()
-            if not original or suffix not in ALLOWED:
-                raise HTTPException(422, 'Unsupported CamSizer file extension')
-            fd, path = tempfile.mkstemp(prefix=f'rep{number}_{uuid4().hex}_',
-                                        suffix=suffix, dir=directory)
-            written.append(path)
-            with os.fdopen(fd, 'wb') as output:
-                size = 0
-                while chunk := await file.read(1024 * 1024):
-                    size += len(chunk)
-                    if size > MAX_FILE:
-                        raise HTTPException(413, 'CamSizer file exceeds 50 MiB')
-                    output.write(chunk)
-            if size == 0:
-                raise HTTPException(422, 'CamSizer file is empty')
-            # Validate and parse before opening the database transaction.
-            # Non-XLD formats remain accepted as original-only records.
-            distribution = parse_xld(path) if suffix == '.xld' else None
-            records.append((PreparedSampleID, number, original, path,
-                            MeasurementDate or None, MeasurementType or None, distribution))
+            if not original.lower().endswith('.xld'):
+                raise HTTPException(422, 'Only XLD exports can populate the existing measurement tables')
+            content = await file.read(MAX_FILE + 1)
+            if not content or len(content) > MAX_FILE:
+                raise HTTPException(413, 'XLD must contain 1 to 50 MiB of data')
+            distribution = parse_xld_bytes(content)
+            metadata = parse_xld_metadata(content)
+            prepared.append((replicate, original, distribution, metadata))
         with connection() as db:
             with db.transaction():
-                result_ids = []
-                for prepared_id, replicate, original, path, date, kind, distribution in records:
+                if not db.fetchInfo('SELECT PreparedSampleID FROM PreparedSample WHERE PreparedSampleID=?', (PreparedSampleID,)):
+                    raise HTTPException(404, 'Prepared mixture not found')
+                ids = []
+                for replicate, original, distribution, metadata in prepared:
+                    marker = f'camsizer-memory://{PreparedSampleID}/{replicate}/{uuid4().hex}'
                     record_id, _ = db.insertItemsTable('''INSERT INTO CamSizerMeasurement
                         (PreparedSampleID, ReplicateNumber, FileName, FilePath,
-                         MeasurementDate, MeasurementType)
-                        VALUES (?, ?, ?, ?, ?, ?)''',
-                        (prepared_id, replicate, original, path, date, kind))
-                    result_ids.append(record_id)
-                    if distribution is not None:
-                        for lo, hi, p3, q3, spht, symm, bl, pdn in distribution:
-                            db.insertItemsTable('''INSERT INTO CamSizerDistribution
-                                (CamSizerMeasurementID, LowerSize, UpperSize, p3, Q3,
-                                 SPHT3, Symm3, BL3, PDN) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)''',
-                                (record_id, lo, hi, p3, q3, spht, symm, bl, pdn))
+                         MeasurementDate, MeasurementType) VALUES (?,?,?,?,?,?)''',
+                        (PreparedSampleID, replicate, original, marker,
+                         MeasurementDate or None, MeasurementType or None))
+                    ids.append(record_id)
+                    for lo, hi, p3, q3, spht, symm, bl, pdn in distribution:
+                        db.insertItemsTable('''INSERT INTO CamSizerDistribution
+                            (CamSizerMeasurementID,LowerSize,UpperSize,p3,Q3,SPHT3,Symm3,BL3,PDN)
+                            VALUES (?,?,?,?,?,?,?,?,?)''',
+                            (record_id,lo,hi,p3,q3,spht,symm,bl,pdn))
                 refresh_variability(db, PreparedSampleID)
-        committed = True
-        return {'success': True, 'records': result_ids,
-                'message': 'Originals preserved; XLD distributions and compatible replicate statistics registered'}
-    except ValueError as error:
-        raise HTTPException(422, str(error)) from error
-    except HTTPException:
-        raise
-    except Exception as error:
-        raise HTTPException(409, 'CamSizer registration failed') from error
+        return {'success': True, 'records': ids,
+                'measurements': [{'replicate': rep, 'fileName': original,
+                                  'metadata': metadata} for rep, original, _, metadata in prepared],
+                'message': 'XLD values registered in SQLite; no source file saved'}
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except sqlite3.IntegrityError as exc:
+        raise HTTPException(409, 'Duplicate CamSizer replicate') from exc
     finally:
-        # Preserve files only when the database registration committed.
-        if not committed:
-            for path in written:
-                try:
-                    os.unlink(path)
-                except OSError:
-                    pass
         for file in files:
             await file.close()

@@ -281,9 +281,17 @@ class Schema(Database):
                 mm0063 REAL, mm0125 REAL, mm0250 REAL, mm0400 REAL,
                 mm0500 REAL, mm1000 REAL, mm2000 REAL, mm4000 REAL,
                 mm8000 REAL, mm1600 REAL, mm3200 REAL,
+                PreparedSampleID INTEGER NOT NULL UNIQUE,
+                FOREIGN KEY(PreparedSampleID) REFERENCES PreparedSample(PreparedSampleID) ON DELETE CASCADE,
                 UNIQUE(mm0063, mm0125, mm0250, mm0400, mm0500,
                        mm1000, mm2000, mm4000, mm8000, mm1600, mm3200)
             )""",
+            # Treat NULL and zero as equivalent for uniqueness across mixtures.
+            """CREATE UNIQUE INDEX IF NOT EXISTS uq_reference_psd_values ON MaterialType (
+                COALESCE(mm0063,0), COALESCE(mm0125,0), COALESCE(mm0250,0),
+                COALESCE(mm0400,0), COALESCE(mm0500,0), COALESCE(mm1000,0),
+                COALESCE(mm2000,0), COALESCE(mm4000,0), COALESCE(mm8000,0),
+                COALESCE(mm1600,0), COALESCE(mm3200,0))""",
             # Raw TFRecord path, label, pixel representation version, and optional SHA-256 checksum.
             """CREATE TABLE IF NOT EXISTS TFRecording (
                 TFRecordingID INTEGER PRIMARY KEY,

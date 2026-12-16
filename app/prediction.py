@@ -7,13 +7,14 @@ equal-weight arithmetic mean -> percentages. U-Net is excluded.
 import numpy as np
 import tensorflow as tf
 from app.Preprocessing.Tailing import Tailing
+from app.Preprocessing.PhotoInput import decode as decode_photo
 from app.Preprocessing.ModelInput import preprocessForModel
 from app.CNN.Models import loadModel
 
 SAND_LABELS = ('0.063', '0.125', '0.250', '0.400', '0.500', '1.000')
 
 
-def preprocessImage(imagePath: str) -> tf.Tensor:
+def preprocessImage(imagePath: str, tileStride: int = 206) -> tf.Tensor:
     """Decode a JPEG and extract full-resolution RGB float32 tiles.
 
     Args:
@@ -23,12 +24,11 @@ def preprocessImage(imagePath: str) -> tf.Tensor:
     """
     if not isinstance(imagePath, str) or not imagePath.strip():
         raise ValueError('imagePath is required')
-    image = tf.image.decode_jpeg(tf.io.read_file(imagePath), channels=3)
-    image = tf.image.convert_image_dtype(image, tf.float32)
+    image = decode_photo(imagePath)
     shape = tf.shape(image)
     if int(shape[0]) < 512 or int(shape[1]) < 512:
         raise ValueError('Image must be at least 512x512')
-    tiles = Tailing(size=512, stride=206).tailing(image)
+    tiles = Tailing(size=512, stride=tileStride).tailing(image)
     tf.debugging.assert_rank(tiles, 4)
     tf.debugging.assert_equal(tf.shape(tiles)[1:], [512, 512, 3])
     if int(tf.shape(tiles)[0]) < 1:
@@ -37,7 +37,7 @@ def preprocessImage(imagePath: str) -> tf.Tensor:
 
 
 def prediction(imagePath: str, modelName: str, modelWeightsPath: str,
-               numClasses: int, fractionLabels=None) -> dict[str, float]:
+               numClasses: int, fractionLabels=None, tileStride: int = 206) -> dict[str, float]:
     """Predict a normalized PSD from overlapping image tiles.
 
     Args:
@@ -62,7 +62,7 @@ def prediction(imagePath: str, modelName: str, modelWeightsPath: str,
         not isinstance(label, str) or not label.strip() for label in labels
     ):
         raise ValueError('Fraction labels must be unique and match numClasses')
-    tiles = preprocessImage(imagePath)
+    tiles = preprocessImage(imagePath, tileStride=tileStride)
     inputs = preprocessForModel(tiles, modelName)
     model = loadModel(modelName=modelName, modelWeightsPath=modelWeightsPath,
                       numClasses=numClasses)

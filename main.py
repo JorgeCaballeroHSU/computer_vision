@@ -27,6 +27,7 @@ from app.Preprocessing.TFRecorder import TFRecorder
 from app.Files.Path import Path
 from app.Tools.Format import addDataType
 from app.camsizer_routes import router as camsizer_router
+from app.processing_routes import processing_router
 
 
 
@@ -37,6 +38,7 @@ FilePath(DATABASE_FILE).parent.mkdir(parents=True, exist_ok=True)
 Schema(DATABASE_FILE)
 app = FastAPI(title='PSD Computer Vision')
 app.include_router(camsizer_router)
+app.include_router(processing_router)
 app.mount('/static', StaticFiles(directory=str(BASE_DIR / 'static')), name='static')
 
 # SQL identifiers are never taken from requests. Values are bound with ?.
@@ -44,7 +46,7 @@ COLUMNS = {
     'Dataset': ('ProjectName', 'MaterialType', 'Created', 'Description'),
     'CameraInfo': ('Manufacturer', 'CameraModel', 'ISO', 'Focus', 'ExposureTime',
                    'FlashMode', 'FocalLength', 'Objective', 'Extension'),
-    'MaterialType': ('mm0063', 'mm0125', 'mm0250', 'mm0400', 'mm0500',
+    'MaterialType': ('PreparedSampleID', 'mm0063', 'mm0125', 'mm0250', 'mm0400', 'mm0500',
                      'mm1000', 'mm2000', 'mm4000', 'mm8000', 'mm1600', 'mm3200'),
 }
 KEYS = {'Dataset': 'DatasetID', 'CameraInfo': 'CameraInfoID',
@@ -76,6 +78,16 @@ def table_operation(table: str, request: TableRequest) -> dict:
     """
     columns, pk = COLUMNS[table], KEYS[table]
     data = request.clientDataset
+    if table == 'MaterialType':
+        if request.action != 'add':
+            raise HTTPException(405, 'Reference PSDs cannot be modified independently')
+        if type(data.get('PreparedSampleID')) is not int or data['PreparedSampleID'] <= 0:
+            raise HTTPException(422, 'Select a prepared mixture')
+        values = [data.get(key) for key in SAND_COLUMNS]
+        if any(type(value) not in (float, int) or not 0 <= value <= 100 for value in values):
+            raise HTTPException(422, 'All six PSD fractions must be valid percentages')
+        if abs(sum(values)-100) > 0.01:
+            raise HTTPException(422, 'Reference PSD must total 100 percent')
     if set(data) - set(columns) - {pk}:
         raise HTTPException(422, 'Unsupported database field')
     try:
@@ -87,7 +99,10 @@ def table_operation(table: str, request: TableRequest) -> dict:
                         raise HTTPException(422, 'No fields supplied')
                     placeholders = ', '.join('?' for _ in selected)
                     sql = f"INSERT INTO {table} ({', '.join(selected)}) VALUES ({placeholders})"
-                    last_id, _ = db.insertItemsTable(sql, tuple(data[c] for c in selected))
+                    try:
+                        last_id, _ = db.insertItemsTable(sql, tuple(data[c] for c in selected))
+                    except sqlite3.IntegrityError as exc:
+                        raise HTTPException(409, 'Duplicate record or conflicting PSD') from exc
                 else:
                     record_id = data.get(pk)
                     if type(record_id) is not int or record_id <= 0:
@@ -172,11 +187,49 @@ def annotation_options():
             'mixtures': db.fetchInfo("""SELECT PreparedSampleID, DatasetID,
                 SampleLabel, PreparationDate, Description FROM PreparedSample
                 ORDER BY PreparedSampleID DESC"""),
-            'cameras': db.fetchInfo("""SELECT CameraInfoID, Manufacturer, CameraModel
+            'cameras': db.fetchInfo("""SELECT *
                 FROM CameraInfo ORDER BY CameraInfoID DESC"""),
-            'materials': db.fetchInfo("""SELECT MaterialTypeID FROM MaterialType
+            'materials': db.fetchInfo("""SELECT * FROM MaterialType
                 ORDER BY MaterialTypeID DESC"""),
         }
+
+
+@app.get('/annotation/mixtures/{mixture_id}/psd')
+def mixture_reference_psd(mixture_id: int):
+    """Return the unique nominal PSD belonging to this physical mixture."""
+    with database() as db:
+        rows = db.fetchInfo('SELECT * FROM MaterialType WHERE PreparedSampleID=?', (mixture_id,))
+    return rows[0] if rows else None
+
+@app.get('/annotation/mixtures/{mixture_id}/camsizer')
+def mixture_camsizer_list(mixture_id: int):
+    """Return already associated CamSizer measurement files for one mixture."""
+    with database() as db:
+        return db.fetchInfo('SELECT * FROM CamSizerMeasurement WHERE PreparedSampleID=? ORDER BY ReplicateNumber', (mixture_id,))
+
+
+STORAGE_ROOT = os.environ.get('GRAINLENS_DATA_ROOT', '')
+
+@app.delete('/annotation/projects/{dataset_id}')
+def delete_annotation_project(dataset_id: int):
+    """Delete a project hierarchy only after explicit UI confirmation."""
+    from app.GrainLensDeletion import delete_tree
+    try:
+        with database() as db:
+            return {'deleted': delete_tree(db.conn, 'Dataset', dataset_id, allowed_roots=[STORAGE_ROOT])}
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
+@app.delete('/annotation/mixtures/{mixture_id}')
+def delete_annotation_mixture(mixture_id: int):
+    """Delete one mixture hierarchy without deleting reusable PSD/camera rows."""
+    from app.GrainLensDeletion import delete_tree
+    try:
+        with database() as db:
+            return {'deleted': delete_tree(db.conn, 'PreparedSample', mixture_id, allowed_roots=[STORAGE_ROOT])}
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
 
 
 @app.post('/prepared-samples', status_code=201)
@@ -293,12 +346,6 @@ async def handleSample(clientDataset: str = Form(...), action: str = Form('add')
         if not result.get('success'):
             raise HTTPException(500, 'Photograph registration failed')
         sample_id, dataset_id = result['SampleID'], data['DatasetID']
-        if result.get('existing'):
-            if result.get('TFRecordingID') is None:
-                raise HTTPException(409, 'Photograph exists but TFRecord registration is incomplete; recovery required')
-            return {'success': True, 'existing': True, 'SampleID': sample_id,
-                    'label': result['label'], 'TFRecordingID': result['TFRecordingID'],
-                    'preprocessingStatus': 'ALREADY_REGISTERED'}
         with database() as db:
             rows = db.fetchInfo('''SELECT MT.mm0063, MT.mm0125, MT.mm0250,
                 MT.mm0400, MT.mm0500, MT.mm1000

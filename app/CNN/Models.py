@@ -39,6 +39,7 @@ class FireModule(keras.layers.Layer):
     """
 
     def __init__(self, squeezeFilters: int, expandFilters: int):
+        """Create squeeze and parallel expansion convolution branches."""
         super().__init__()
         self.squeeze = keras.layers.Conv2D(squeezeFilters, 1, activation="relu", padding="same")
         self.expand1x1 = keras.layers.Conv2D(expandFilters, 1, activation="relu", padding="same")

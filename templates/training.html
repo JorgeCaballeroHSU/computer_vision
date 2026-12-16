@@ -298,6 +298,7 @@
         </style>
     </head>
     <body>
+            <!-- Page header -->
         <header>
             <img src="/static/Geotechnical Department.png" alt="Geotechnical Department">
             <div>
@@ -306,6 +307,8 @@
             </div>
             <img src="/static/Uni-Logo.jpeg" alt="University logo">
         </header>
+
+        <!-- Training configuration and experiment list -->
         <main>
             <section class="section">
                 <h2>Available models</h2>
@@ -411,6 +414,8 @@
                 </section>
             </div>
         </main>
+
+        <!-- Project and institution footer -->
         <footer id="footer">
             <div class="footer-left">
                 <strong>Betreuer</strong>
@@ -425,6 +430,8 @@
         <script>
             ( () => {
                 'use strict';
+
+                // Shared DOM helper and the direct-regression model catalog.
                 const $ = id => document.getElementById(id);
                 const models = [['alexnet', 'AlexNet', 'Classic CNN', false], ['vgg19', 'VGG19', 'Deep convolutional network', true], ['resnet50', 'ResNet50', 'Residual network', true], ['densenet121', 'DenseNet121', 'Dense connections', true], ['inceptionv3', 'InceptionV3', 'Multiscale features', true], ['xception', 'Xception', 'Depthwise separable CNN', true], ['nasnet', 'NASNet', 'NASNetMobile backbone', true], ['mobilenetv2', 'MobileNetV2', 'Efficient mobile CNN', true], ['efficientnetb0', 'EfficientNetB0', 'Compound-scaled CNN', true], ['squeezenet', 'SqueezeNet', 'Fire modules', false], ['unet', 'U-Net', 'Segmentation only', false]];
                 let selected = null;
@@ -435,6 +442,8 @@
                 }
                 ;
                 const format = value => value == null ? '–' : (typeof value === 'number' ? Number(value).toPrecision(5) : String(value));
+
+                // Render architecture choices and initialization availability.
                 function renderModels() {
                     const container = $('models');
                     container.replaceChildren();

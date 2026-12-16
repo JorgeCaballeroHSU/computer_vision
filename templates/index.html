@@ -1,93 +1,305 @@
 <!DOCTYPE html>
 <html lang="de">
-<head><meta name="MSRAI_Label_c3feb43e-95d4-42a1-ae97-85d136991a95_AI_Disclosure" content="Made with AI">
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>GrainLens | Startseite</title>
-<style>
-/* Shared PSD interface palette. Exact Deformation-project CSS is still pending. */
-:root {
-  --primary:#8a1538;
-  --primary-dark:#64102a;
-  --accent:#c18b54;
-  --background:#f5f3f2;
-  --surface:#fff;
-  --ink:#24262d;
-  --muted:#606772;
-  --line:#dcd9d8;
-}
-* { box-sizing:border-box; }
-body { margin:0; min-height:100vh; display:flex; flex-direction:column; background:var(--background); color:var(--ink); font:15px/1.5 system-ui,Arial,sans-serif; }
-header { display:flex; align-items:center; justify-content:space-between; gap:15px; padding:12px 20px; background:var(--surface); border-bottom:3px solid var(--primary); }
-header img { height:55px; max-width:120px; object-fit:contain; }
-header h1 { margin:0; text-align:center; font-size:1.5rem; }
-header p { margin:0; color:var(--muted); text-align:center; font-size:.9rem; }
-main { flex:1; width:min(1350px,94%); margin:0 auto; padding:34px 0 50px; }
-main h2 { text-align:center; margin:0 0 7px; font-size:1.5rem; }
-.intro { text-align:center; color:var(--muted); margin:0 0 30px; }
-.container { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:22px; }
-.card { display:flex; flex-direction:column; text-decoration:none; color:var(--ink); background:var(--surface); border:1px solid var(--line); border-radius:14px; overflow:hidden; box-shadow:0 4px 16px #23151b0b; transition:transform .2s,box-shadow .2s,border-color .2s; }
-.card:hover { transform:translateY(-5px); box-shadow:0 12px 28px #23151b22; border-color:var(--primary); }
-.card:focus-visible { outline:3px solid var(--accent); outline-offset:3px; }
-.card-visual { height:225px; background:#e8e3e4; position:relative; overflow:hidden; }
-.card-visual img { width:100%; height:100%; object-fit:cover; }
-/* The original dashboard has no prediction image. Use CSS styling instead of a broken image. */
-.prediction-visual { display:grid; place-items:center; background:linear-gradient(135deg,#f1e5e9,#d9d2d4); }
-.prediction-visual svg { width:min(78%,290px); height:160px; }
-.card-body { padding:20px; flex:1; display:flex; flex-direction:column; }
-.card-body h3 { margin:0 0 8px; font-size:1.2rem; color:var(--primary); }
-.card-body p { margin:0 0 20px; color:var(--muted); }
-.card-action { align-self:flex-start; margin-top:auto; background:var(--primary); color:white; padding:9px 15px; border-radius:8px; font-weight:600; }
-footer { display:flex; justify-content:space-between; align-items:center; gap:20px; flex-wrap:wrap; background:var(--primary); color:white; padding:12px 20px; font-size:.85rem; }
-.footer-left,.footer-right { width:30%; }
-.footer-center { width:30%; text-align:center; font-weight:bold; }
-@media(max-width:900px) { .container { grid-template-columns:repeat(2,minmax(0,1fr)); } }
-@media(max-width:620px) { header img { height:35px; } header h1 { font-size:1.1rem; } .container { grid-template-columns:1fr; } .card-visual { height:200px; } footer>div { width:auto!important; } }
-@media(prefers-reduced-motion:reduce) { .card { transition:none; } }
-</style>
-</head>
-<body>
-<header>
-<img src="/static/Geotechnical Department.png" alt="Geotechnical Department">
-<div><h1>GrainLens</h1><p>Computer Vision Projekt</p></div>
-<img src="/static/Uni-Logo.jpeg" alt="Universitätslogo">
-</header>
-<main>
-<h2>Wählen Sie eine Option aus</h2>
-<p class="intro">Daten erfassen, CNN-Modelle trainieren oder die Korngrößenverteilung eines Bildes schätzen.</p>
-<nav class="container" aria-label="Hauptnavigation">
-<a class="card" href="/annotation">
-<div class="card-visual"><img src="/static/Annotierenwerkzeug.jpeg" alt="Vorschau der Bildannotation"></div>
-<div class="card-body"><h3>Datenannotation</h3><p>Fotos, Materialanteile und CamSizer-Messdateien den vorbereiteten Proben zuordnen.</p><span class="card-action">Annotation öffnen</span></div>
-</a>
-<a class="card" href="/training">
-<div class="card-visual"><img src="/static/Training.png" alt="Vorschau des Modelltrainings"></div>
-<div class="card-body"><h3>Training</h3><p>CNN-Architektur, Datensatz und Trainingsparameter auswählen und Trainingsläufe ansehen.</p><span class="card-action">Training öffnen</span></div>
-</a>
-<a class="card" href="/prediction">
-<div class="card-visual prediction-visual" aria-hidden="true">
-<svg viewBox="0 0 300 170" role="presentation" xmlns="http://www.w3.org/2000/svg">
-<path d="M35 20 V142 H275" fill="none" stroke="#64102a" stroke-width="3" stroke-linecap="round"/>
-<path d="M48 128 C75 125 83 112 107 102 S144 80 165 63 S217 28 264 24" fill="none" stroke="#8a1538" stroke-width="6" stroke-linecap="round"/>
-<circle cx="107" cy="102" r="5" fill="#c18b54"/><circle cx="165" cy="63" r="5" fill="#c18b54"/><circle cx="264" cy="24" r="5" fill="#c18b54"/>
-</svg>
-</div>
-<div class="card-body"><h3>Schätzung</h3><p>Ein Bodenfoto auswählen und die vorhergesagten Kornanteile mit einem trainierten Modell anzeigen.</p><span class="card-action">Schätzung öffnen</span></div>
-</a>
-</nav>
-</main>
-<footer id="footer">
-<div class="footer-left"><strong>Betreuer</strong><br>
-Sascha Henke<br>
-Univ.-Prof. Dr.–Ing. habil<br>
-📧 sascha.henke@hsu-hh.de<br>
-📞 +49406541-3351</div>
-<div class="footer-center">Computer Vision Projekt</div>
-<div class="footer-right"><strong>Wissenschaftlicher Mitarbeiter</strong><br>
-Jorge Enrique Caballero Castillo<br>
-M.Sc.KI (Student), M.Sc. Geologie, B.Sc. Computerwissenschaft, B.Sc.Geoingenieurwesen<br>
-📧 caballej@hsu-hh.de<br>
-📞 +49406541-2927</div>
-</footer>
-</body>
+    <head>
+        <meta
+            name="MSRAI_Label_c3feb43e-95d4-42a1-ae97-85d136991a95_AI_Disclosure"
+            content="Made with AI"
+        >
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>GrainLens | Startseite</title>
+        <style>
+            /* Shared PSD interface palette. Exact Deformation-project CSS is still pending. */
+            :root {
+                --primary: #8a1538;
+                --primary-dark: #64102a;
+                --accent: #c18b54;
+                --background: #f5f3f2;
+                --surface: #fff;
+                --ink: #24262d;
+                --muted: #606772;
+                --line: #dcd9d8;
+            }
+
+            * {
+                box-sizing: border-box;
+            }
+
+            body {
+                margin: 0;
+                min-height: 100vh;
+                display: flex;
+                flex-direction: column;
+                background: var(--background);
+                color: var(--ink);
+                font: 15px/1.5 system-ui, Arial, sans-serif;
+            }
+
+            header {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 15px;
+                padding: 12px 20px;
+                background: var(--surface);
+                border-bottom: 3px solid var(--primary);
+            }
+
+            header img {
+                height: 55px;
+                max-width: 120px;
+                object-fit: contain;
+            }
+
+            header h1 {
+                margin: 0;
+                text-align: center;
+                font-size: 1.5rem;
+            }
+
+            header p {
+                margin: 0;
+                color: var(--muted);
+                text-align: center;
+                font-size: .9rem;
+            }
+
+            main {
+                flex: 1;
+                width: min(1350px, 94%);
+                margin: 0 auto;
+                padding: 34px 0 50px;
+            }
+
+            main h2 {
+                margin: 0 0 7px;
+                text-align: center;
+                font-size: 1.5rem;
+            }
+
+            .intro {
+                margin: 0 0 30px;
+                text-align: center;
+                color: var(--muted);
+            }
+
+            .container {
+                display: grid;
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+                gap: 22px;
+            }
+
+            .card {
+                display: flex;
+                flex-direction: column;
+                overflow: hidden;
+                color: var(--ink);
+                text-decoration: none;
+                background: var(--surface);
+                border: 1px solid var(--line);
+                border-radius: 14px;
+                box-shadow: 0 4px 16px #23151b0b;
+                transition: transform .2s, box-shadow .2s, border-color .2s;
+            }
+
+            .card:hover {
+                transform: translateY(-5px);
+                box-shadow: 0 12px 28px #23151b22;
+                border-color: var(--primary);
+            }
+
+            .card:focus-visible {
+                outline: 3px solid var(--accent);
+                outline-offset: 3px;
+            }
+
+            .card-visual {
+                position: relative;
+                height: 225px;
+                overflow: hidden;
+                background: #e8e3e4;
+            }
+
+            .card-visual img {
+                width: 100%;
+                height: 100%;
+                object-fit: cover;
+            }
+
+            /* The original dashboard has no prediction image. */
+            .prediction-visual {
+                display: grid;
+                place-items: center;
+                background: linear-gradient(135deg, #f1e5e9, #d9d2d4);
+            }
+
+            .prediction-visual svg {
+                width: min(78%, 290px);
+                height: 160px;
+            }
+
+            .card-body {
+                flex: 1;
+                display: flex;
+                flex-direction: column;
+                padding: 20px;
+            }
+
+            .card-body h3 {
+                margin: 0 0 8px;
+                color: var(--primary);
+                font-size: 1.2rem;
+            }
+
+            .card-body p {
+                margin: 0 0 20px;
+                color: var(--muted);
+            }
+
+            .card-action {
+                align-self: flex-start;
+                margin-top: auto;
+                padding: 9px 15px;
+                color: white;
+                background: var(--primary);
+                border-radius: 8px;
+                font-weight: 600;
+            }
+
+            footer {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                flex-wrap: wrap;
+                gap: 20px;
+                padding: 12px 20px;
+                color: white;
+                background: var(--primary);
+                font-size: .85rem;
+            }
+
+            .footer-left,
+            .footer-right {
+                width: 30%;
+            }
+
+            .footer-center {
+                width: 30%;
+                text-align: center;
+                font-weight: bold;
+            }
+
+            @media (max-width: 900px) {
+                .container {
+                    grid-template-columns: repeat(2, minmax(0, 1fr));
+                }
+            }
+
+            @media (max-width: 620px) {
+                header img {
+                    height: 35px;
+                }
+
+                header h1 {
+                    font-size: 1.1rem;
+                }
+
+                .container {
+                    grid-template-columns: 1fr;
+                }
+
+                .card-visual {
+                    height: 200px;
+                }
+
+                footer > div {
+                    width: auto !important;
+                }
+            }
+
+            @media (prefers-reduced-motion: reduce) {
+                .card {
+                    transition: none;
+                }
+            }
+        </style>
+    </head>
+    <body>
+        <!-- Application identity and navigation header -->
+        <header>
+            <img src="/static/Geotechnical Department.png" alt="Geotechnical Department">
+            <div>
+                <h1>GrainLens</h1>
+                <p>Computer Vision Projekt</p>
+            </div>
+            <img src="/static/Uni-Logo.jpeg" alt="Universitätslogo">
+        </header>
+
+        <!-- Main workflow selection cards -->
+        <main>
+            <h2>Wählen Sie eine Option aus</h2>
+            <p class="intro">
+                Daten erfassen, CNN-Modelle trainieren oder die Korngrößenverteilung eines Bildes schätzen.
+            </p>
+            <nav class="container" aria-label="Hauptnavigation">
+                <a class="card" href="/annotation">
+                    <div class="card-visual">
+                        <img src="/static/Annotierenwerkzeug.jpeg" alt="Vorschau der Bildannotation">
+                    </div>
+                    <div class="card-body">
+                        <h3>Datenannotation</h3>
+                        <p>Fotos, Materialanteile und CamSizer-Messdateien den vorbereiteten Proben zuordnen.</p>
+                        <span class="card-action">Annotation öffnen</span>
+                    </div>
+                </a>
+
+                <a class="card" href="/training">
+                    <div class="card-visual">
+                        <img src="/static/Training.png" alt="Vorschau des Modelltrainings">
+                    </div>
+                    <div class="card-body">
+                        <h3>Training</h3>
+                        <p>CNN-Architektur, Datensatz und Trainingsparameter auswählen und Trainingsläufe ansehen.</p>
+                        <span class="card-action">Training öffnen</span>
+                    </div>
+                </a>
+
+                <a class="card" href="/prediction">
+                    <div class="card-visual prediction-visual" aria-hidden="true">
+                        <svg viewBox="0 0 300 170" role="presentation" xmlns="http://www.w3.org/2000/svg">
+                            <path d="M35 20 V142 H275" fill="none" stroke="#64102a" stroke-width="3" stroke-linecap="round"/>
+                            <path d="M48 128 C75 125 83 112 107 102 S144 80 165 63 S217 28 264 24" fill="none" stroke="#8a1538" stroke-width="6" stroke-linecap="round"/>
+                            <circle cx="107" cy="102" r="5" fill="#c18b54"/>
+                            <circle cx="165" cy="63" r="5" fill="#c18b54"/>
+                            <circle cx="264" cy="24" r="5" fill="#c18b54"/>
+                        </svg>
+                    </div>
+                    <div class="card-body">
+                        <h3>Schätzung</h3>
+                        <p>Ein Bodenfoto auswählen und die vorhergesagten Kornanteile mit einem trainierten Modell anzeigen.</p>
+                        <span class="card-action">Schätzung öffnen</span>
+                    </div>
+                </a>
+            </nav>
+        </main>
+
+        <!-- University and project contact information -->
+        <footer id="footer">
+            <div class="footer-left">
+                <strong>Betreuer</strong><br>
+                Sascha Henke<br>
+                Univ.-Prof. Dr.–Ing. habil<br>
+                📧 sascha.henke@hsu-hh.de<br>
+                📞 +49406541-3351
+            </div>
+            <div class="footer-center">Computer Vision Projekt</div>
+            <div class="footer-right">
+                <strong>Wissenschaftlicher Mitarbeiter</strong><br>
+                Jorge Enrique Caballero Castillo<br>
+                M.Sc.KI (Student), M.Sc. Geologie, B.Sc. Computerwissenschaft, B.Sc.Geoingenieurwesen<br>
+                📧 caballej@hsu-hh.de<br>
+                📞 +49406541-2927
+            </div>
+        </footer>
+    </body>
 </html>

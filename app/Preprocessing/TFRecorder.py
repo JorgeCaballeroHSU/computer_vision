@@ -21,6 +21,7 @@ class TFRecorder:
         numFractions: Expected number of PSD output values, default six.
     """
     def __init__(self, tfrecordDir: str, numFractions: int = 6):
+        """Configure the record directory and expected PSD vector length."""
         if not isinstance(tfrecordDir, str) or not tfrecordDir.strip():
             raise ValueError('tfrecordDir must be a nonempty string')
         if type(numFractions) is not int or numFractions <= 0:
@@ -114,7 +115,7 @@ class TFRecorder:
         rec = tf.io.parse_single_example(example, features)
         shape = rec['shape']
         tf.debugging.assert_positive(shape)
-        tf.debugging.assert_equal(shape[-1], 3)
+        tf.debugging.assert_equal(shape[-1], tf.constant(3, dtype=shape.dtype))
         image = tf.sparse.to_dense(rec['image'])
         tf.debugging.assert_equal(tf.size(image, out_type=tf.int64), tf.reduce_prod(shape))
         return tf.reshape(image, shape), rec['label'], rec['material_type']

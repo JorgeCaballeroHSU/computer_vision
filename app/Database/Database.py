@@ -47,6 +47,7 @@ class Database:
     """
 
     def __init__(self, dbFile: str) -> None:
+        """Store the SQLite path and initialize the connection state."""
         if not isinstance(dbFile, str) or not dbFile.strip():
             raise ValueError("dbFile must be a nonempty string")
         # Retain the database location; do not open a connection in __init__.
@@ -90,11 +91,13 @@ class Database:
                 self._inTransaction = False
 
     def _getConnection(self) -> sqlite3.Connection:
+        """Return the active connection or reject an unopened database."""
         if self.conn is None:
             raise RuntimeError("Database connection is not open")
         return self.conn
 
     def _execute(self, statement: str, values: tuple = ()) -> sqlite3.Cursor:
+        """Execute SQL, committing only when no managed transaction is active."""
         conn = self._getConnection()
         try:
             cursor = conn.execute(statement, values)
@@ -203,6 +206,7 @@ class Schema(Database):
     """
 
     def __init__(self, dbFile: str) -> None:
+        """Open the database and create any missing tables in dependency order."""
         super().__init__(dbFile)
         self.openConnection()
         try:

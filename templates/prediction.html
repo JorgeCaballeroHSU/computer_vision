@@ -268,6 +268,7 @@
         </style>
     </head>
     <body>
+            <!-- Page header -->
         <header>
             <img src="/static/Geotechnical Department.png" alt="Geotechnical Department">
             <div>
@@ -276,6 +277,8 @@
             </div>
             <img src="/static/Uni-Logo.jpeg" alt="University logo">
         </header>
+
+        <!-- Prediction controls and result visualization -->
         <main>
             <div class="result-layout">
                 <section class="left-column">
@@ -403,6 +406,8 @@
                 </div>
             </div>
         </main>
+
+        <!-- Project and institution footer -->
         <footer id="footer">
             <div class="footer-left">
                 <strong>Betreuer</strong>
@@ -414,9 +419,13 @@
                 <br>Jorge Enrique Caballero Castillo<br>M.Sc.KI (Student), M.Sc. Geologie, B.Sc. Computerwissenschaft, B.Sc.Geoingenieurwesen<br>📧 caballej@hsu-hh.de<br>📞 +49406541-2927
             </div>
         </footer>
+
+        <!-- Client-side model loading and prediction workflow -->
         <script>
             ( () => {
                 'use strict';
+
+                // Shared page state and small DOM/API helpers.
                 const $ = id => document.getElementById(id);
                 let chart = null;
                 let previewUrl = null;
@@ -437,6 +446,8 @@
                     select.replaceChildren();
                     select.add(new Option(placeholder,''));
                 }
+
+                // Load completed model names and their registered versions.
                 async function loadModels() {
                     const select = $('model');
                     resetSelect(select, 'Select a model...');

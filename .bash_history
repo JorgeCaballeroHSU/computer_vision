@@ -1,12 +1,3 @@
-if torch.cuda.is_available():
-    print("GPU count:", torch.cuda.device_count())
-    print("GPU name:", torch.cuda.get_device_name(0))
-    print("CUDA version:", torch.version.cuda)
-PY
-
- source /home/computer_vision/.venv/bin/activate
- /usr/bin/env /home/computer_vision/.venv/bin/python /home/computer_vision/.vscode-server/extensions/ms-python.debugpy-2026.6.0-linux-x64/bundled/libs/debugpy/adapter/../../debugpy/launcher 57485 -- -m uvicorn main:app --host 0.0.0.0 --port 5000 
-clear
  cd /home/Bodenverformung/app/backend ; /usr/bin/env /home/computer_vision/.venv/bin/python /home/computer_vision/.vscode-server/extensions/ms-python.debugpy-2026.6.0-linux-x64/bundled/libs/debugpy/adapter/../../debugpy/launcher 57451 -- -m uvicorn main:app --host 0.0.0.0 --port 5000 
 python -c "import main"
 echo $?
@@ -498,3 +489,12 @@ watch -n 1 nvidia-smi
  source /home/computer_vision/.venv/bin/activate
 cd /home/Bodenverformung/app/backend
 tail -f training_worker.log
+ source /home/computer_vision/.venv/bin/activate
+ source /home/computer_vision/.venv/bin/activate
+ command -v deactivate >/dev/null 2>&1 && deactivate
+ source /home/computer_vision/.venv/bin/activate
+ source /home/computer_vision/.venv/bin/activate
+tail -f training_worker.log
+cd /home/Bodenverformung/app/backend
+tail -f training_worker.log
+ source /home/computer_vision/.venv/bin/activate

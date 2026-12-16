@@ -23,6 +23,7 @@ class LabelSample:
         preparedSampleID: Physical mixture identifier.
     """
     def __init__(self, dbFile: str, datasetID: int, preparedSampleID: int):
+        """Bind a label generator to one dataset and physical mixture."""
         self.dbFile = dbFile
         if type(datasetID) is not int or datasetID <= 0:
             raise ValueError('Invalid datasetID')
@@ -52,6 +53,7 @@ class LabelSample:
 class LabelPreprocessing:
     """Generate unique tile labels from a source photograph and operation."""
     def __init__(self, sampleLabel: str, preprocessingType: str):
+        """Normalize the mixture label and preprocessing operation name."""
         self.sampleLabel = _component(sampleLabel)
         self.preprocessingType = _component(preprocessingType)
 
@@ -65,6 +67,7 @@ class LabelPreprocessing:
 class LabelTFRecording:
     """Create a label for an augmentation derived from a preprocessing tile."""
     def __init__(self, preprocessingLabel: str, augmentationType: str):
+        """Normalize the source tile and augmentation names."""
         self.preprocessingLabel = _component(preprocessingLabel)
         self.augmentationType = _component(augmentationType)
 

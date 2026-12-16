@@ -21,6 +21,7 @@ cross-process coordination remain TODOs for the application integration.
 """
 
 import hashlib
+import sqlite3
 import json
 import logging
 import os
@@ -184,6 +185,26 @@ def dataBaseFill(clientAnswer: dict, action: str, file, dbFile: str) -> dict:
             WHERE PreparedSampleID=? AND DatasetID=?""", (mixture_id, dataset_id))
         _one(db, "SELECT CameraInfoID FROM CameraInfo WHERE CameraInfoID=?", (camera_id,))
         _one(db, "SELECT MaterialTypeID FROM MaterialType WHERE MaterialTypeID=?", (material_id,))
+        # An existing photograph is not an error on a repeated upload.
+        # Compare bytes before accepting an existing timestamp as the same photo.
+        existing = db.fetchInfo("""SELECT SampleID, Label, FilePath, PreparedSampleID,
+            MaterialTypeID, TFRecordingID FROM Sample
+            WHERE CaptureTime=? AND DatasetID=? AND CameraInfoID=?""",
+            (capture_time, dataset_id, camera_id))
+        if existing:
+            row = existing[0]
+            if row["PreparedSampleID"] != mixture_id or row["MaterialTypeID"] != material_id:
+                raise ValueError("Capture time already belongs to a different mixture or PSD")
+            position = file.file.tell()
+            incoming = hashlib.sha256()
+            for block in iter(lambda: file.file.read(1024 * 1024), b""):
+                incoming.update(block)
+            file.file.seek(position)
+            if not os.path.isfile(row["FilePath"]) or incoming.hexdigest() != _sha256(row["FilePath"]):
+                raise ValueError("Another photograph already uses this capture time and camera; verify metadata")
+            return {"success": True, "SampleID": row["SampleID"], "label": row["Label"],
+                    "path": row["FilePath"], "existing": True,
+                    "TFRecordingID": row["TFRecordingID"]}
         # Directory selection uses the explicit DatasetID, not the latest row.
         destination_dir = Path(dbFile=dbFile, datasetID=dataset_id).loadPath("image")
         fd, temporary = tempfile.mkstemp(prefix=".pending_sample_", suffix=".jpg",

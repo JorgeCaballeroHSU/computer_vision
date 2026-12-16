@@ -293,6 +293,12 @@ async def handleSample(clientDataset: str = Form(...), action: str = Form('add')
         if not result.get('success'):
             raise HTTPException(500, 'Photograph registration failed')
         sample_id, dataset_id = result['SampleID'], data['DatasetID']
+        if result.get('existing'):
+            if result.get('TFRecordingID') is None:
+                raise HTTPException(409, 'Photograph exists but TFRecord registration is incomplete; recovery required')
+            return {'success': True, 'existing': True, 'SampleID': sample_id,
+                    'label': result['label'], 'TFRecordingID': result['TFRecordingID'],
+                    'preprocessingStatus': 'ALREADY_REGISTERED'}
         with database() as db:
             rows = db.fetchInfo('''SELECT MT.mm0063, MT.mm0125, MT.mm0250,
                 MT.mm0400, MT.mm0500, MT.mm1000

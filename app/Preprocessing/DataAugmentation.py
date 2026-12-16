@@ -20,6 +20,7 @@ class Flipping:
     The selected direction does not change between calls.
     """
     def __init__(self, flipType: str | None = None, seed: int = 42):
+        """Configure a fixed flip or reproducible random flip mode."""
         if flipType not in (None, 'horizontal', 'vertical'):
             raise ValueError('Invalid flipType')
         _seed(seed)
@@ -46,6 +47,7 @@ class ColorDistortion:
                  contrast: float | None = .5,
                  saturation: float | None = .25,
                  hue: float | None = .1, seed: int = 42):
+        """Validate augmentation limits and store their fixed random seed."""
         for name, value, limit, inclusive in (
             ('brightness', brightness, 1., True),
             ('contrast', contrast, 1., False),

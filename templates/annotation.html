@@ -351,9 +351,11 @@
                 }
             }
         </style>
+        <!-- Client-side folder selection and database workflow -->
         <script src="/static/exif-js.js" defer></script>
     </head>
     <body>
+        <!-- Page header and workflow logos -->
         <header>
             <div class="logos">
                 <img src="/static/Geotechnical Department.png" alt="Geotechnical Department">
@@ -366,6 +368,8 @@
                 <img src="/static/Uni-Logo.jpeg" alt="University logo">
             </div>
         </header>
+
+        <!-- Photograph browser and annotation workspace -->
         <div class="shell">
             <aside id="thumbs" aria-label="Photograph thumbnails"></aside>
             <main>
@@ -426,6 +430,8 @@
             </main>
         </div>
         <div id="backdrop"></div>
+
+        <!-- Context-specific annotation dialog -->
         <section class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle">
             <div class="drawer-header">
                 <h2 id="drawerTitle">Details</h2>
@@ -433,6 +439,8 @@
             </div>
             <div class="drawer-content" id="panelContent"></div>
         </section>
+
+        <!-- Project and institution footer -->
         <footer>
             <div class="footer-left">
                 <strong>Betreuer</strong>
@@ -455,6 +463,8 @@
         <script>
             ( () => {
                 'use strict';
+
+                // Browser-side annotation state mirrors only validated database identifiers.
                 const $ = id => document.getElementById(id);
                 const state = {
                     files: [],

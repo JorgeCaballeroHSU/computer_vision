@@ -13,6 +13,7 @@ class Tailing:
         stride: Positive pixel spacing between tile origins.
     """
     def __init__(self, size: int = 512, stride: int = 206):
+        """Validate and store the square tile size and row/column stride."""
         if type(size) is not int or size <= 0:
             raise ValueError('size must be positive')
         if type(stride) is not int or stride <= 0:

@@ -1,6 +1,6 @@
 """FastAPI routes for prepared mixtures and original CamSizer file registration.
 
-CamSizer source files are preserved unchanged and linked to PreparedSampleID.
+CamSizer source files are parsed in memory; only database values are retained.
 UTF-16 tab-delimited CamSizer .xld exports are parsed into the existing
 CamSizerDistribution table. Replicate p3 statistics use matching size bins.
 
@@ -254,7 +254,7 @@ async def register_camsizer_measurements(
                         (PreparedSampleID, ReplicateNumber, FileName, FilePath,
                          MeasurementDate, MeasurementType) VALUES (?,?,?,?,?,?)''',
                         (PreparedSampleID, replicate, original, marker,
-                         MeasurementDate or None, MeasurementType or None))
+                         metadata['date'], f"{metadata['configuration']} | {metadata['basis']}"))
                     ids.append(record_id)
                     for lo, hi, p3, q3, spht, symm, bl, pdn in distribution:
                         db.insertItemsTable('''INSERT INTO CamSizerDistribution

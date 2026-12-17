@@ -28,6 +28,8 @@ from app.Files.Path import Path
 from app.Tools.Format import addDataType
 from app.camsizer_routes import router as camsizer_router
 from app.processing_routes import processing_router
+from app.raf_preview_routes import raf_preview_router
+
 
 
 
@@ -40,6 +42,8 @@ app = FastAPI(title='PSD Computer Vision')
 app.include_router(camsizer_router)
 app.include_router(processing_router)
 app.mount('/static', StaticFiles(directory=str(BASE_DIR / 'static')), name='static')
+app.include_router(raf_preview_router)
+
 
 # SQL identifiers are never taken from requests. Values are bound with ?.
 COLUMNS = {

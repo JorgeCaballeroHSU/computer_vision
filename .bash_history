@@ -1,8 +1,3 @@
-clear
-python -c "import triton; print(triton.__version__)"
-python -c "import torch; import triton; print(torch.__version__, triton.__version__)"
-python -c "import lightning_fabric; print('OK')"
-python -c "import pytorch_lightning; print('OK')"
 pip uninstall -y triton
 python -c "import main"
  cd /home/Bodenverformung/app/backend ; /usr/bin/env /home/computer_vision/.venv/bin/python /home/computer_vision/.vscode-server/extensions/ms-python.debugpy-2026.6.0-linux-x64/bundled/libs/debugpy/adapter/../../debugpy/launcher 42569 -- -m uvicorn main:app --host 0.0.0.0 --port 5000 
@@ -498,3 +493,8 @@ uvicorn main:app --host 0.0.0.0 --port 5000 --reload
 uvicorn main:app --host 0.0.0.0 --port 5000 --reload
 uvicorn main:app --host 0.0.0.0 --port 5000 --reload
  source /home/computer_vision/.venv/bin/activate
+ source /home/computer_vision/.venv/bin/activate
+ source /home/computer_vision/.venv/bin/activate
+pip install rawpy
+cd /home/Bodenverformung/app/backend
+tail -f training_worker.log

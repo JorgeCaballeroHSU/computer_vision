@@ -405,7 +405,7 @@
                     <p id="contextStatus" class="hint" aria-live="polite">Loading registered projects and mixtures...</p>
                 </section>
                 <div class="viewer">
-                    <span id="placeholder" class="placeholder">Open a folder of JPEG photographs to begin.</span>
+                    <span id="placeholder" class="placeholder">Open a folder of JPEG or Fujifilm RAF photographs to begin.</span>
                     <img id="mainImage" alt="Selected experimental photograph" hidden>
                 </div>
                 <section class="status" aria-live="polite">
@@ -527,9 +527,10 @@
                     selectOptions($('cameraSelect'), state.options.cameras.map(c => ({...c,
                         DisplayName: `${c.Manufacturer} ${c.CameraModel} (configuration ${c.CameraInfoID})`})),
                         'CameraInfoID', 'DisplayName', state.selected.CameraInfoID, 'Select a camera configuration');
-                    selectOptions($('materialSelect'), state.options.materials.map(m => ({...m,
-                        DisplayName: `PSD record ${m.MaterialTypeID}`})),
+                    selectOptions($('materialSelect'), state.options.materials.filter(m => m.PreparedSampleID === state.selected.PreparedSampleID).map(m => ({...m,
+                        DisplayName: `PSD ${state.options.mixtures.find(p => p.PreparedSampleID === m.PreparedSampleID)?.SampleLabel || m.MaterialTypeID}`})),
                         'MaterialTypeID', 'DisplayName', state.selected.MaterialTypeID, 'Select reference PSD');
+                    $('materialSelect').disabled = !state.selected.PreparedSampleID;
                     const selectedMixture = mixtures.find(m => m.PreparedSampleID === state.selected.PreparedSampleID);
                     $('contextStatus').textContent = state.selected.DatasetID
                         ? (selectedMixture ? `Working with mixture: ${selectedMixture.SampleLabel}` : 'Select or register a mixture for this project.')
@@ -567,6 +568,7 @@
                 });
                 $('mixtureSelect').addEventListener('change', event => {
                     state.selected.PreparedSampleID = Number(event.target.value) || null;
+                    state.selected.MaterialTypeID = state.options.materials.find(m => m.PreparedSampleID === state.selected.PreparedSampleID)?.MaterialTypeID || null;
                     refreshSelectors(); saveContext();
                 });
                 function showPanel(name) {
@@ -652,7 +654,7 @@
                     if (!id) { box.textContent = 'Select a prepared mixture first.'; return; }
                     try {
                         const records = await api(`/annotation/mixtures/${id}/camsizer`);
-                        box.textContent = records.length ? `Registered CamSizer files: ${records.map(r => r.FilePath || r.CamSizerMeasurementID).join(' | ')}` : 'No measurements registered for this mixture.';
+                        box.textContent = records.length ? `Registered CamSizer measurements: ${records.map(r => `Replicate ${r.ReplicateNumber}: ${r.FileName || r.CamSizerMeasurementID}`).join(' | ')}` : 'No measurements registered for this mixture.';
                     } catch (error) { box.textContent = error.message; }
                 }
                 function panel(name) {
@@ -679,9 +681,9 @@
                             <button type="submit">Save preprocessing configuration</button></form>`;
                     }
                     if (name === 'sample')
-                        return `<form><p class="hint">Project and mixture are taken from the selectors above. Camera and PSD are taken from the selectors above.</p>${field('CaptureTime', 'Capture time', 'text', state.captureTime ?? '', 'required')}<p class="hint">The original JPEG is registered against the selected physical mixture. Its raw TFRecord is created before preprocessing starts.</p><button type="submit">Register selected photograph</button></form>`;
+                        return `<form><p class="hint">Project and mixture are taken from the selectors above. Camera and PSD are taken from the selectors above.</p>${field('CaptureTime', 'Capture time', 'text', state.captureTime ?? '', 'required')}<p class="hint">The original JPEG or RAF is registered against the selected physical mixture. Its raw TFRecord is created before preprocessing starts.</p><button type="submit">Register selected photograph</button></form>`;
                     if (name === 'camsizer')
-                        return `<form>${field('MeasurementType', 'Measurement basis / configuration', 'text', '', 'placeholder="e.g. volume-based p3/Q3"')}${field('MeasurementDate', 'Measurement date', 'date')}<div class="field"><label for="camFiles">CamSizer source files</label><input type="file" id="camFiles" name="files" multiple required accept=".csv,.txt,.xlsx,.xls,.xml,.zip"><small>Attach one or more original measurement files. Assign replicate numbers in the order shown below.</small></div><div id="camFileList"></div><button type="submit">Register CamSizer files</button></form><p class="hint">Files are registered as CamSizerMeasurement records. Parsing p3/Q3 distributions and computing variability require the actual CamSizer export format and are not performed here.</p>`;
+                        return `<form><div class="field"><label for="camFiles">CamSizer XLD files</label><input type="file" id="camFiles" name="files" multiple required accept=".xld"><small>Measurement date, configuration and basis are read from each XLD file. Files are not retained on the server.</small></div><div id="camFileList"></div><button type="submit">Register CamSizer files</button></form>`;
                     return '<p>Unknown panel.</p>';
                 }
                 function updateTotal() {
@@ -768,8 +770,6 @@
                             const data = new FormData();
                             if (!state.selected.PreparedSampleID) throw Error('Select a prepared mixture first');
                             data.append('PreparedSampleID', String(state.selected.PreparedSampleID));
-                            data.append('MeasurementType', form.elements.MeasurementType.value);
-                            data.append('MeasurementDate', form.elements.MeasurementDate.value);
                             files.forEach( (file, i) => {
                                 data.append('files', file);
                                 data.append('replicateNumbers', String(replicates[i]));
@@ -840,9 +840,9 @@
                 async function uploadSample(data) {
                     const file = state.files[state.index];
                     if (!file)
-                        throw Error('Select a JPEG photograph');
-                    if (!/\.jpe?g$/i.test(file.name))
-                        throw Error('The current backend accepts JPEG photographs only');
+                        throw Error('Select a JPEG or RAF photograph');
+                    if (!/\.(jpe?g|raf)$/i.test(file.name))
+                        throw Error('Select a JPEG or RAF photograph');
                     for (const key of ['DatasetID', 'PreparedSampleID', 'CameraInfoID', 'MaterialTypeID']) {
                         data[key] = Number(data[key]);
                         if (!Number.isInteger(data[key]) || data[key] <= 0)
@@ -896,26 +896,55 @@
                     }
                     );
                 }
+                // RAF images require server-side decoding; browsers cannot render them directly.
+                // The preview endpoint reads the uploaded file in memory and does not register it.
+                const isRaw = file => /\.raf$/i.test(file.name);
+                let previewGeneration = 0;
+                async function previewUrl(file) {
+                    if (!isRaw(file)) return URL.createObjectURL(file);
+                    const body = new FormData();
+                    body.append('file', file);
+                    const response = await fetch('/annotation/raf-preview', {method:'POST', body});
+                    if (!response.ok) {
+                        const detail = await response.json().catch(() => ({}));
+                        throw Error(detail.detail || `RAF preview failed (${response.status})`);
+                    }
+                    return URL.createObjectURL(await response.blob());
+                }
                 async function showImage() {
                     const file = state.files[state.index];
-                    if (!file)
-                        return;
-                    if (state.objectUrl)
-                        URL.revokeObjectURL(state.objectUrl);
-                    state.objectUrl = URL.createObjectURL(file);
-                    $('mainImage').src = state.objectUrl;
-                    $('mainImage').hidden = false;
-                    $('placeholder').hidden = true;
+                    if (!file) return;
+                    const generation = ++previewGeneration;
+                    $('mainImage').hidden = true;
+                    $('placeholder').hidden = false;
+                    $('placeholder').textContent = isRaw(file) ? 'Decoding RAF preview...' : 'Loading photograph...';
                     $('imageName').textContent = file.name;
-                    state.captureTime = await capture(file);
-                    $('captureTime').textContent = state.captureTime;
-                    $('sampleStatus').textContent = 'Not checked';
-                    [...$('thumbs').children].forEach( (img, i) => img.classList.toggle('selected', i === state.index));
+                    [...$('thumbs').children].forEach((img, i) => img.classList.toggle('selected', i === state.index));
                     try {
-                        const result = await api(`/sample/by-capture-time?captureTime=${encodeURIComponent(state.captureTime)}`);
-                        $('sampleStatus').textContent = result.exists ? 'Possible existing capture (verify mixture)' : 'Not registered at this capture time';
-                    } catch {
-                        $('sampleStatus').textContent = 'Lookup unavailable';
+                        const url = await previewUrl(file);
+                        if (generation !== previewGeneration) { URL.revokeObjectURL(url); return; }
+                        if (state.objectUrl) URL.revokeObjectURL(state.objectUrl);
+                        state.objectUrl = url;
+                        $('mainImage').src = url;
+                        $('mainImage').hidden = false;
+                        $('placeholder').hidden = true;
+                        state.captureTime = await capture(file);
+                        if (generation !== previewGeneration) return;
+                        $('captureTime').textContent = state.captureTime;
+                        $('sampleStatus').textContent = 'Not checked';
+                        if (isRaw(file)) status('RAF preview decoded. Confirm capture time from RAW metadata before registration.');
+                        try {
+                            const result = await api(`/sample/by-capture-time?captureTime=${encodeURIComponent(state.captureTime)}`);
+                            if (generation === previewGeneration)
+                                $('sampleStatus').textContent = result.exists ? 'Possible existing capture (verify mixture)' : 'Not registered at this capture time';
+                        } catch {
+                            if (generation === previewGeneration) $('sampleStatus').textContent = 'Lookup unavailable';
+                        }
+                    } catch (error) {
+                        if (generation === previewGeneration) {
+                            $('placeholder').textContent = 'Preview unavailable';
+                            status(error.message, true);
+                        }
                     }
                 }
                 /**
@@ -932,21 +961,21 @@
                 /**
                  * Processes photographs selected from a local folder.
                  *
-                 * Only JPEG files are accepted.
+                 * JPEG and Fujifilm RAF files are accepted.
                  * Photographs are sorted alphabetically and displayed as thumbnails.
                  */
                 $('photoFolder').addEventListener('change', async (event) => {
 
                     const selectedFiles = Array.from(event.target.files || []);
 
-                    // Keep only JPEG photographs from the selected folder.
+                    // Keep JPEG and RAF photographs from the selected folder.
                     // Ignore files located in nested subfolders.
                     state.files = selectedFiles.filter(file => {
 
                         const relativePath = file.webkitRelativePath || file.name;
 
                         return (
-                            /\.jpe?g$/i.test(file.name) &&
+                            /\.(jpe?g|raf)$/i.test(file.name) &&
                             relativePath.split('/').length === 2
                         );
                     });
@@ -961,26 +990,25 @@
                     // Remove existing thumbnails.
                     $('thumbs').replaceChildren();
 
-                    // Generate thumbnails for the selected photographs.
+                    // JPEG thumbnails use local object URLs. RAF thumbnails are decoded on demand.
                     state.files.forEach((file, i) => {
-
-                        const img = document.createElement('img');
-
-                        const url = URL.createObjectURL(file);
-
-                        state.thumbUrls.push(url);
-
-                        img.src = url;
-                        img.alt = file.name;
-                        img.className = 'thumb';
-
-                        // Display the selected photograph.
-                        img.addEventListener('click', () => {
-                            state.index = i;
-                            showImage();
-                        });
-
-                        $('thumbs').append(img);
+                        const button = document.createElement('button');
+                        button.type = 'button';
+                        button.className = 'thumb';
+                        button.style.cssText = 'display:block;width:100%;padding:4px;margin-bottom:8px;overflow-wrap:anywhere';
+                        if (isRaw(file)) {
+                            button.textContent = `RAF: ${file.name}`;
+                        } else {
+                            const img = document.createElement('img');
+                            const url = URL.createObjectURL(file);
+                            state.thumbUrls.push(url);
+                            img.src = url;
+                            img.alt = file.name;
+                            img.style.cssText = 'width:100%;display:block';
+                            button.append(img);
+                        }
+                        button.addEventListener('click', () => { state.index = i; showImage(); });
+                        $('thumbs').append(button);
                     });
 
                     // Display the first photograph.
@@ -989,7 +1017,7 @@
                     if (state.files.length > 0) {
                         await showImage();
                     } else {
-                        status('No JPEG photographs found in the selected folder.', true);
+                        status('No JPEG or RAF photographs found in the selected folder.', true);
                     }
 
                     // Allow selecting the same folder again.

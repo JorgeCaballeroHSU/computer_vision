@@ -465,14 +465,26 @@ def PreprocessingImages(clientAnswer: dict, dbFile: str) -> threading.Thread:
     db = _open_database(dbFile)
     try:
         _ensure_job_table(db)
-        # Unique index enforces a single active job per dataset across workers.
-        db.insertItemsTable("""
-            INSERT INTO ProcessingJob (ProcessingJobID, DatasetID, Status)
-            VALUES (?, ?, 'RUNNING')
-        """, (job_id, dataset_id))
+        # Reuse the existing dataset job row. Older test databases have a
+        # UNIQUE(DatasetID) constraint, so inserting another row is invalid.
+        with db.transaction():
+            jobs = db.fetchInfo("SELECT ProcessingJobID, Status FROM ProcessingJob WHERE DatasetID=? ORDER BY StartedAt DESC", (dataset_id,))
+            running = next((job for job in jobs if job['Status'] == 'RUNNING'), None)
+            if running:
+                # The active worker already scans the dataset. A later request
+                # can trigger another pass once it finishes.
+                return type('ExistingJob', (), {'processingJobID': running['ProcessingJobID'], 'alreadyRunning': True})()
+            if jobs:
+                job_id = jobs[0]['ProcessingJobID']
+                db.updateItem("""UPDATE ProcessingJob SET Status='RUNNING',
+                    StartedAt=CURRENT_TIMESTAMP, FinishedAt=NULL, ErrorMessage=NULL
+                    WHERE ProcessingJobID=?""", (job_id,))
+            else:
+                db.insertItemsTable("""INSERT INTO ProcessingJob
+                    (ProcessingJobID, DatasetID, Status) VALUES (?, ?, 'RUNNING')""",
+                    (job_id, dataset_id))
     finally:
         db.closeConnection()
-
     def worker():
         """Process all tiles and record success or failure persistently."""
         status, error_text = "COMPLETED", None

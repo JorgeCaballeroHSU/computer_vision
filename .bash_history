@@ -1,10 +1,3 @@
-pip uninstall -y triton
-python -c "import main"
- cd /home/Bodenverformung/app/backend ; /usr/bin/env /home/computer_vision/.venv/bin/python /home/computer_vision/.vscode-server/extensions/ms-python.debugpy-2026.6.0-linux-x64/bundled/libs/debugpy/adapter/../../debugpy/launcher 42569 -- -m uvicorn main:app --host 0.0.0.0 --port 5000 
- source /home/computer_vision/.venv/bin/activate
- /usr/bin/env /home/computer_vision/.venv/bin/python /home/computer_vision/.vscode-server/extensions/ms-python.debugpy-2026.6.0-linux-x64/bundled/libs/debugpy/adapter/../../debugpy/launcher 54901 -- -m uvicorn main:app --host 0.0.0.0 --port 5000 
- source /home/computer_vision/.venv/bin/activate
- /usr/bin/env /home/computer_vision/.venv/bin/python /home/computer_vision/.vscode-server/extensions/ms-python.debugpy-2026.6.0-linux-x64/bundled/libs/debugpy/adapter/../../debugpy/launcher 58763 -- -m uvicorn main:app --host 0.0.0.0 --port 5000 
  cd /home/Bodenverformung/app/backend ; /usr/bin/env /home/computer_vision/.venv/bin/python /home/computer_vision/.vscode-server/extensions/ms-python.debugpy-2026.6.0-linux-x64/bundled/libs/debugpy/adapter/../../debugpy/launcher 39739 -- -m uvicorn main:app --host 0.0.0.0 --port 5000 
  source /home/computer_vision/.venv/bin/activate
  source /home/computer_vision/.venv/bin/activate
@@ -498,3 +491,10 @@ uvicorn main:app --host 0.0.0.0 --port 5000 --reload
 pip install rawpy
 cd /home/Bodenverformung/app/backend
 tail -f training_worker.log
+sudo apt install libimage-exiftool-perl
+ source /home/computer_vision/.venv/bin/activate
+pip install rawpy pillow
+ source /home/computer_vision/.venv/bin/activate
+cd /home/Bodenverformung/app/backend
+tail -f training_worker.log
+ source /home/computer_vision/.venv/bin/activate

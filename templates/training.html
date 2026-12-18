@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="de">
     <head>
         <meta name="MSRAI_Label_c3feb43e-95d4-42a1-ae97-85d136991a95_AI_Disclosure" content="Made with AI">
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
-        <title>PSD | CNN Training</title>
+        <title>GrainLens | Modelltraining</title>
         <style>
             /* Shared provisional PSD palette from the updated annotation page. */
             :root {
@@ -300,113 +300,113 @@
     <body>
             <!-- Page header -->
         <header>
-            <img src="/static/Geotechnical Department.png" alt="Geotechnical Department">
+            <img src="/static/Geotechnical Department.png" alt="Fachbereich Geotechnik">
             <div>
-                <h1>CNN Training</h1>
-                <p>Particle-size distribution estimation</p>
+                <h1>CNN-Modelltraining</h1>
+                <p>Schätzung der Korngrößenverteilung</p>
             </div>
-            <img src="/static/Uni-Logo.jpeg" alt="University logo">
+            <img src="/static/Uni-Logo.jpeg" alt="Universitätslogo">
         </header>
 
         <!-- Training configuration and experiment list -->
         <main>
             <section class="section">
-                <h2>Available models</h2>
-                <p class="muted">Choose a direct PSD regression architecture. U-Net remains excluded because it produces spatial maps.</p>
+                <h2>Verfügbare Modelle</h2>
+                <p class="muted">Wählen Sie eine Architektur zur direkten Schätzung der Korngrößenverteilung. U-Net wird hier nicht angeboten, da es räumliche Segmentierungskarten erzeugt.</p>
                 <div class="model-container" id="models"></div>
             </section>
             <div class="training-layout">
                 <section class="section">
-                    <h2>Training configuration</h2>
+                    <h2>Trainingskonfiguration</h2>
                     <form id="trainingForm">
                         <div class="field">
-                            <label for="selectedModel">Selected model</label>
-                            <input id="selectedModel" name="ModelName" readonly required>
+                            <label for="selectedModel">Ausgewähltes Modell</label>
+                            <input id="selectedModel" name="ModelName" readonly required title="Zeigt die ausgewählte CNN-Architektur an. Die Auswahl erfolgt über die Modellkarten.">
                         </div>
                         <div class="field">
-                            <label for="datasetName">Experimental dataset</label>
-                            <select id="datasetName" name="DatasetID" required>
-                                <option value="">Loading datasets...</option>
+                            <label for="datasetName">Versuchsdatensatz</label>
+                            <select id="datasetName" name="DatasetID" required title="Datensatz mit den bereits aufbereiteten Fotografien für das Training.">
+                                <option value="">Datensätze werden geladen …</option>
                             </select>
                         </div>
                         <div class="field">
-                            <label for="initialization">Backbone initialization</label>
-                            <select id="initialization" name="WeightsInitialization">
-                                <option value="random">Random</option>
-                                <option value="imagenet">ImageNet pretrained</option>
+                            <label for="initialization">Initialisierung des Grundmodells</label>
+                            <select id="initialization" name="WeightsInitialization" title="Zufällige Initialisierung oder verfügbare ImageNet-Vortrainierung des Grundmodells.">
+                                <option value="random">Zufällig</option>
+                                <option value="imagenet">Mit ImageNet vortrainiert</option>
                             </select>
-                            <small id="initializationHint">Select a model first.</small>
+                            <small id="initializationHint">Zuerst ein Modell auswählen.</small>
                         </div>
-                        <h3>Physical-mixture partitions</h3>
-                        <p class="hint">Choose how much data to use for training, validation, and testing. The same split will be used when comparing models on this dataset.</p>
+                        <h3>Aufteilung nach physischen Mischungen</h3>
+                        <p class="hint">Legen Sie die Anteile für Training, Validierung und Test fest. Für Modellvergleiche wird dieselbe Aufteilung nach physischen Mischungen verwendet.</p>
                         <div class="form-grid">
                             <div class="field">
                                 <label for="trainSplit">Training (%)</label>
-                                <input type="number" id="trainSplit" min="1" max="98" step="1" value="70" required>
+                                <input type="number" id="trainSplit" min="1" max="98" step="1" value="70" required title="Anteil der physischen Mischungen für die Anpassung der Modellgewichte.">
                             </div>
                             <div class="field">
-                                <label for="valSplit">Validation (%)</label>
-                                <input type="number" id="valSplit" min="1" max="98" step="1" value="15" required>
+                                <label for="valSplit">Validierung (%)</label>
+                                <input type="number" id="valSplit" min="1" max="98" step="1" value="15" required title="Anteil für die Validierung während der Modellentwicklung.">
                             </div>
                             <div class="field">
                                 <label for="testSplit">Test (%)</label>
-                                <input type="number" id="testSplit" min="1" max="98" step="1" value="15" required>
+                                <input type="number" id="testSplit" min="1" max="98" step="1" value="15" required title="Zur unabhängigen Bewertung zurückgehaltener Anteil.">
                             </div>
                             <div class="field">
-                                <label>Partition total</label>
+                                <label>Summe der Anteile</label>
                                 <output id="splitTotal">100%</output>
                             </div>
                         </div>
-                        <h3>Hyperparameters</h3>
+                        <h3>Hyperparameter</h3>
                         <div class="form-grid">
                             <div class="field">
-                                <label for="lr">Learning rate</label>
-                                <input type="number" id="lr" value="0.001" min="0.000000001" step="any" required>
+                                <label for="lr">Lernrate</label>
+                                <input type="number" id="lr" value="0.001" min="0.000000001" step="any" required title="Schrittweite, mit der der Optimierer die Modellgewichte aktualisiert.">
                             </div>
                             <div class="field">
-                                <label for="batch">Batch size</label>
-                                <input type="number" id="batch" value="16" min="1" step="1" required>
+                                <label for="batch">Stapelgröße</label>
+                                <input type="number" id="batch" value="16" min="1" step="1" required title="Anzahl der Trainingsbeispiele pro Gewichtsaktualisierung.">
                             </div>
                             <div class="field">
-                                <label for="epochs">Epochs</label>
-                                <input type="number" id="epochs" value="10" min="1" step="1" required>
+                                <label for="epochs">Epochen</label>
+                                <input type="number" id="epochs" value="10" min="1" step="1" required title="Anzahl vollständiger Durchläufe durch die Trainingsdaten.">
                             </div>
                             <div class="field">
-                                <label for="splitSeed">Split seed</label>
-                                <input type="number" id="splitSeed" value="42" min="0" max="2147483647" step="1" required>
+                                <label for="splitSeed">Zufallsstartwert der Datenaufteilung</label>
+                                <input type="number" id="splitSeed" value="42" min="0" max="2147483647" step="1" required title="Zufallsstartwert für eine reproduzierbare Aufteilung der physischen Mischungen.">
                             </div>
                             <div class="field">
-                                <label for="trainingSeed">Training seed</label>
-                                <input type="number" id="trainingSeed" value="123" min="0" max="2147483647" step="1" required>
+                                <label for="trainingSeed">Zufallsstartwert des Trainings</label>
+                                <input type="number" id="trainingSeed" value="123" min="0" max="2147483647" step="1" required title="Zufallsstartwert für reproduzierbare Trainingsläufe.">
                             </div>
                         </div>
-                        <p class="hint">Training uses the images already prepared for this dataset. The training seed helps make repeated runs more consistent.</p>
+                        <p class="hint">Das Training verwendet die bereits aufbereiteten Bilder. Der Zufallsstartwert unterstützt die Reproduzierbarkeit.</p>
                         <div class="actions">
-                            <button type="submit" id="startButton">Start training</button>
-                            <button type="button" class="secondary" id="refreshButton">Refresh results</button>
+                            <button type="submit" id="startButton" title="Startet das Training mit den ausgewählten Parametern. Die Berechnung kann länger dauern.">Training starten</button>
+                            <button type="button" class="secondary" id="refreshButton" title="Lädt die Liste der gespeicherten Trainingsläufe erneut.">Ergebnisse aktualisieren</button>
                         </div>
                     </form>
                     <p id="status" role="status" aria-live="polite"></p>
                 </section>
                 <section class="section">
-                    <h2>Training runs</h2>
-                    <p class="muted">Validation metrics shown here are tile-level metrics for saved runs. They are not independent test results.</p>
+                    <h2>Trainingsläufe</h2>
+                    <p class="muted">Die angezeigten Validierungskennwerte beziehen sich auf Bildausschnitte. Sie sind keine unabhängigen Testergebnisse.</p>
                     <div class="scroll">
                         <table id="trainedModelsTable">
                             <thead>
                                 <tr>
-                                    <th>Model</th>
+                                    <th>Modell</th>
                                     <th>Version</th>
                                     <th>Status</th>
                                     <th>MSE</th>
                                     <th>MAE</th>
-                                    <th>Loss</th>
-                                    <th>Date</th>
+                                    <th>Verlust</th>
+                                    <th>Datum</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 <tr>
-                                    <td colspan="8">Loading...</td>
+                                    <td colspan="8">Wird geladen …</td>
                                 </tr>
                             </tbody>
                         </table>
@@ -421,7 +421,7 @@
                 <strong>Betreuer</strong>
                 <br>Sascha Henke<br>Univ.-Prof. Dr.–Ing. habil<br>📧 sascha.henke@hsu-hh.de<br>📞 +49406541-3351
             </div>
-            <div class="footer-center">Computer Vision Projekt</div>
+            <div class="footer-center">Projekt zur computergestützten Bildanalyse</div>
             <div class="footer-right">
                 <strong>Wissenschaftlicher Mitarbeiter</strong>
                 <br>Jorge Enrique Caballero Castillo<br>M.Sc.KI (Student), M.Sc. Geologie, B.Sc. Computerwissenschaft, B.Sc.Geoingenieurwesen<br>📧 caballej@hsu-hh.de<br>📞 +49406541-2927
@@ -433,7 +433,7 @@
 
                 // Shared DOM helper and the direct-regression model catalog.
                 const $ = id => document.getElementById(id);
-                const models = [['alexnet', 'AlexNet', 'Classic CNN', false], ['vgg19', 'VGG19', 'Deep convolutional network', true], ['resnet50', 'ResNet50', 'Residual network', true], ['densenet121', 'DenseNet121', 'Dense connections', true], ['inceptionv3', 'InceptionV3', 'Multiscale features', true], ['xception', 'Xception', 'Depthwise separable CNN', true], ['nasnet', 'NASNet', 'NASNetMobile backbone', true], ['mobilenetv2', 'MobileNetV2', 'Efficient mobile CNN', true], ['efficientnetb0', 'EfficientNetB0', 'Compound-scaled CNN', true], ['squeezenet', 'SqueezeNet', 'Fire modules', false], ['unet', 'U-Net', 'Segmentation only', false]];
+                const models = [['alexnet', 'AlexNet', 'Klassisches CNN', false], ['vgg19', 'VGG19', 'Tiefes Faltungsnetz', true], ['resnet50', 'ResNet50', 'Residualnetz', true], ['densenet121', 'DenseNet121', 'Dicht verknüpfte Schichten', true], ['inceptionv3', 'InceptionV3', 'Merkmale auf mehreren Skalen', true], ['xception', 'Xception', 'Tiefenweise separierbares CNN', true], ['nasnet', 'NASNet', 'NASNetMobile-Grundmodell', true], ['mobilenetv2', 'MobileNetV2', 'Effizientes mobiles CNN', true], ['efficientnetb0', 'EfficientNetB0', 'Mehrdimensional skaliertes CNN', true], ['squeezenet', 'SqueezeNet', 'Fire-Module', false], ['unet', 'U-Net', 'Nur Segmentierung', false]];
                 let selected = null;
                 let running = false;
                 const showStatus = (text, isError=false) => {
@@ -455,10 +455,10 @@
                         const p = document.createElement('p');
                         p.textContent = description;
                         const task = document.createElement('p');
-                        task.textContent = id === 'unet' ? 'Particle segmentation (postponed)' : 'Direct PSD regression';
+                        task.textContent = id === 'unet' ? 'Kornsegmentierung (zurückgestellt)' : 'Direkte Schätzung der Korngrößenverteilung';
                         const button = document.createElement('button');
                         button.type = 'button';
-                        button.textContent = id === 'unet' ? 'Not available' : 'Select';
+                        button.textContent = id === 'unet' ? 'Nicht verfügbar' : 'Auswählen';
                         button.disabled = id === 'unet';
                         button.addEventListener('click', () => {
                             selected = {
@@ -471,7 +471,7 @@
                             $('initialization').querySelector('[value="imagenet"]').disabled = !pretrained;
                             if (!pretrained)
                                 $('initialization').value = 'random';
-                            $('initializationHint').textContent = pretrained ? 'Random or ImageNet backbone weights available.' : 'Random initialization only.';
+                            $('initializationHint').textContent = pretrained ? 'Zufällige oder ImageNet-vortrainierte Gewichte verfügbar.' : 'Nur zufällige Initialisierung möglich.';
                         }
                         );
                         card.append(heading, p, task, button);
@@ -491,13 +491,13 @@
                     try {
                         const rows = await fetchJSON('/training/datasets');
                         if (!Array.isArray(rows) || !rows.length) {
-                            select.add(new Option('No datasets available',''));
+                            select.add(new Option('Keine Datensätze vorhanden',''));
                             return;
                         }
-                        select.add(new Option('Choose a dataset',''));
+                        select.add(new Option('Datensatz auswählen',''));
                         rows.forEach(row => select.add(new Option(`[${row.DatasetID}] ${row.ProjectName} (${row.MaterialType})`,String(row.DatasetID))));
                     } catch (error) {
-                        select.add(new Option('Unable to load datasets',''));
+                        select.add(new Option('Datensätze konnten nicht geladen werden',''));
                         showStatus(error.message, true);
                     }
                 }
@@ -510,7 +510,7 @@
                             const tr = document.createElement('tr');
                             const td = document.createElement('td');
                             td.colSpan = 7;
-                            td.textContent = 'No training runs registered.';
+                            td.textContent = 'Keine Trainingsläufe registriert.';
                             tr.append(td);
                             body.append(tr);
                             return;
@@ -537,14 +537,14 @@
                 function total() {
                     const values = ['trainSplit', 'valSplit', 'testSplit'].map(id => Number($(id).value));
                     const sum = values.reduce( (a, b) => a + b, 0);
-                    $('splitTotal').textContent = Number.isFinite(sum) ? `${sum}%` : 'Invalid';
+                    $('splitTotal').textContent = Number.isFinite(sum) ? `${sum}%` : 'Ungültig';
                     $('splitTotal').className = Math.abs(sum - 100) < 1e-9 ? 'good' : 'error';
                     return sum;
                 }
                 function integer(id, min=1) {
                     const value = Number($(id).value);
                     if (!Number.isSafeInteger(value) || value < min)
-                        throw Error(`${id} must be an integer >= ${min}`);
+                        throw Error(`${id} muss eine ganze Zahl ≥ ${min}`);
                     return value;
                 }
                 async function startTraining(event) {
@@ -553,16 +553,16 @@
                         return;
                     try {
                         if (!selected)
-                            throw Error('Select a CNN architecture');
+                            throw Error('Bitte eine CNN-Architektur auswählen');
                         const datasetID = integer('datasetName');
                         const train = integer('trainSplit')
                           , validation = integer('valSplit')
                           , test = integer('testSplit');
                         if (train + validation + test !== 100)
-                            throw Error('Training, validation and test must sum to 100%');
+                            throw Error('Training, Validierung und Test müssen zusammen 100 % ergeben.');
                         const learningRate = Number($('lr').value);
                         if (!Number.isFinite(learningRate) || learningRate <= 0)
-                            throw Error('Learning rate must be positive');
+                            throw Error('Die Lernrate muss positiv sein.');
                         const payload = {
                             ModelName: selected.id,
                             DatasetID: datasetID,
@@ -577,10 +577,10 @@
                             TrainingSeed: integer('trainingSeed', 0)
                         };
                         if (payload.WeightsInitialization === 'imagenet' && !selected.pretrained)
-                            throw Error('ImageNet initialization is not available for this model');
+                            throw Error('Für dieses Modell ist keine ImageNet-Initialisierung verfügbar.');
                         running = true;
                         $('startButton').disabled = true;
-                        showStatus('Training request running. This endpoint is synchronous; the request may take a long time.');
+                        showStatus('Das Training läuft. Die Anfrage wird synchron verarbeitet und kann längere Zeit dauern.');
                         const result = await fetchJSON('/train', {
                             method: 'POST',
                             headers: {
@@ -588,7 +588,7 @@
                             },
                             body: JSON.stringify(payload)
                         });
-                        showStatus(`Training completed. ModelVersionID: ${result.results?.ModelVersionID ?? 'not returned'}`);
+                        showStatus(`Training abgeschlossen. Modellversionskennung: ${result.results?.ModelVersionID ?? 'nicht zurückgegeben'}`);
                         await loadTrainedModels();
                     } catch (error) {
                         showStatus(`Training failed: ${error.message}`, true);
@@ -607,5 +607,52 @@
             }
             )();
         </script>
-    </body>
+    <script>
+    /**
+     * Ergänzt Hilfetexte auch für dynamisch erzeugte Formularfelder.
+     * Technische Feldnamen und API-Parameter bleiben unverändert.
+     */
+    (() => {
+      const hilfen = {"ProjectName": "Eindeutige, verständliche Bezeichnung des Projekts.", "MaterialType": "Materialkategorie des Versuchsdatensatzes.", "Created": "Datum der Projektanlage.", "Description": "Kurze Beschreibung des Projekts oder der Mischung.", "SampleLabel": "Kennzeichnung der tatsächlich hergestellten Mischung.", "PreparationDate": "Datum, an dem die Mischung vorbereitet wurde.", "Manufacturer": "Hersteller der Kamera.", "CameraModel": "Modellbezeichnung der Kamera.", "ISO": "ISO-Empfindlichkeit der Aufnahme.", "Focus": "Fokuseinstellung der Kamera.", "ExposureTime": "Belichtungszeit der Aufnahme.", "FlashMode": "Blitzmodus der Aufnahme.", "FocalLength": "Brennweite des Objektivs.", "Objective": "Verwendetes Objektiv.", "Extension": "Zusätzliche optische Verlängerung.", "CaptureTime": "Aufnahmezeitpunkt zur eindeutigen Zuordnung der Fotografie.", "tileSize": "Kantenlänge eines Bildausschnitts in Pixeln.", "tileStride": "Abstand zwischen den Startpunkten benachbarter Bildausschnitte.", "padding": "Behandlung des Bildrandes beim Erzeugen der Ausschnitte.", "baseSeed": "Zufallsstartwert für reproduzierbare Augmentierungen.", "brightness": "Maximale Änderung der Bildhelligkeit bei der Augmentierung.", "contrast": "Kontrastvariation bei der Augmentierung.", "saturation": "Variation der Farbsättigung.", "hue": "Variation des Farbtons.", "camFiles": "Wählen Sie die XLD-Messdateien aus. Die Originaldateien werden nicht dauerhaft gespeichert."};
+      const bereiche = {"dataset": "Öffnet die Projektverwaltung zum Anlegen oder Löschen von Projekten.", "mixture": "Erfasst eine physisch vorbereitete Mischung innerhalb des ausgewählten Projekts.", "camera": "Erfasst Kameradaten und Aufnahmeeinstellungen.", "material": "Erfasst die bekannten prozentualen Korngrößenanteile der Mischung.", "sample": "Registriert die ausgewählte Fotografie in der bestehenden Datenbank.", "camsizer": "Liest CamSizer-XLD-Messungen ein und ordnet sie der Mischung zu.", "processing": "Legt Ausschnittbildung und Augmentierung für die Vorverarbeitung fest."};
+      const beschriftungen = {"PSD | Image annotation": "GrainLens | Proben- und Bilddaten", "Experimental mixtures, photographs and CamSizer measurements": "Versuchsmischungen, Fotografien und CamSizer-Messungen", "Open photographs": "Fotografien öffnen", "Previous": "Vorheriges Bild", "Next": "Nächstes Bild", "Project": "Projekt", "Prepared mixture": "Vorbereitete Mischung", "Camera": "Kamera", "PSD fractions": "Korngrößenanteile", "Photograph": "Fotografie", "Preprocessing configuration": "Vorverarbeitung konfigurieren", "Prepared mixture label": "Bezeichnung der Mischung", "Camera configuration": "Kamerakonfiguration", "Reference PSD": "Referenzkorngrößenverteilung", "Select a project": "Projekt auswählen", "Select a mixture": "Mischung auswählen", "Select a camera configuration": "Kamerakonfiguration auswählen", "Select a PSD record": "Referenzverteilung auswählen", "Loading registered projects and mixtures...": "Registrierte Projekte und Mischungen werden geladen …", "Open a folder of JPEG or Fujifilm RAF photographs to begin.": "Öffnen Sie zunächst einen Ordner mit JPEG- oder Fujifilm-RAF-Fotografien.", "Selected image:": "Ausgewähltes Bild:", "Capture time:": "Aufnahmezeitpunkt:", "Registration:": "Registrierung:", "None": "Keine", "Not available": "Nicht verfügbar", "Not checked": "Nicht geprüft", "Details": "Einzelheiten", "Close": "Schließen", "Close panel": "Bereich schließen", "Current annotation context": "Aktuelle Zuordnung", "Photograph thumbnails": "Vorschaubilder der Fotografien", "Selected experimental photograph": "Ausgewählte Versuchsaufnahme", "Geotechnical Department": "Fachbereich Geotechnik", "University logo": "Universitätslogo", "PSD | CNN Training": "GrainLens | Modelltraining", "CNN Training": "CNN-Modelltraining", "Particle-size distribution estimation": "Schätzung der Korngrößenverteilung", "Available models": "Verfügbare Modelle", "Choose a direct PSD regression architecture. U-Net remains excluded because it produces spatial maps.": "Wählen Sie eine Architektur zur direkten Schätzung der Korngrößenverteilung. U-Net wird hier nicht angeboten, da es räumliche Segmentierungskarten erzeugt.", "Training configuration": "Trainingskonfiguration", "Selected model": "Ausgewähltes Modell", "Experimental dataset": "Versuchsdatensatz", "Loading datasets...": "Datensätze werden geladen …", "Backbone initialization": "Initialisierung des Grundmodells", "Random": "Zufällig", "ImageNet pretrained": "Mit ImageNet vortrainiert", "Select a model first.": "Zuerst ein Modell auswählen.", "Physical-mixture partitions": "Aufteilung nach physischen Mischungen", "Choose how much data to use for training, validation, and testing. The same split will be used when comparing models on this dataset.": "Legen Sie die Anteile für Training, Validierung und Test fest. Für Modellvergleiche wird dieselbe Aufteilung nach physischen Mischungen verwendet.", "Training (%)": "Training (%)", "Validation (%)": "Validierung (%)", "Test (%)": "Test (%)", "Partition total": "Summe der Anteile", "Hyperparameters": "Hyperparameter", "Learning rate": "Lernrate", "Batch size": "Stapelgröße", "Epochs": "Epochen", "Split seed": "Zufallsstartwert der Datenaufteilung", "Training seed": "Zufallsstartwert des Trainings", "Training uses the images already prepared for this dataset. The training seed helps make repeated runs more consistent.": "Das Training verwendet die bereits aufbereiteten Bilder. Der Zufallsstartwert unterstützt die Reproduzierbarkeit.", "Start training": "Training starten", "Refresh results": "Ergebnisse aktualisieren", "Training runs": "Trainingsläufe", "Validation metrics shown here are tile-level metrics for saved runs. They are not independent test results.": "Die angezeigten Validierungskennwerte beziehen sich auf Bildausschnitte. Sie sind keine unabhängigen Testergebnisse.", "Model": "Modell", "Version": "Version", "Status": "Status", "Loss": "Verlust", "Date": "Datum", "Loading...": "Wird geladen …", "GrainLens | PSD Prediction": "GrainLens | Korngrößenvorhersage", "Particle-size distribution prediction": "Vorhersage der Korngrößenverteilung", "Prediction configuration": "Vorhersage konfigurieren", "Loading models...": "Modelle werden geladen …", "Select a model first": "Zuerst ein Modell auswählen", "Prediction image (JPEG)": "Bild für die Vorhersage (JPEG)", "Selected soil photograph preview": "Vorschau der ausgewählten Bodenaufnahme", "Predict PSD": "Korngrößenverteilung vorhersagen", "Predicted fractions": "Vorhergesagte Kornanteile", "Fraction label [mm]": "Korngrößenklasse [mm]", "Percentage [%]": "Anteil [%]", "No prediction yet": "Noch keine Vorhersage", "Cumulative PSD": "Kumulierte Korngrößenverteilung", "Nominal diameter [mm]": "Nennkorndurchmesser [mm]", "Cumulative sum [%]": "Kumulierte Summe [%]", "Cumulative PSD curve": "Kurve der kumulierten Korngrößenverteilung", "Cumulative percentage versus nominal grain diameter": "Kumulierter Anteil über dem Nennkorndurchmesser", "Select a model and photograph to display a prediction.": "Wählen Sie ein Modell und eine Fotografie aus, um eine Vorhersage anzuzeigen.", "Geotechnical parameters": "Geotechnische Kennwerte", "Prediction metadata": "Angaben zur Vorhersage", "Request duration": "Bearbeitungsdauer", "Image": "Bild", "Computer Vision Projekt": "Projekt zur computergestützten Bildanalyse", "Classic CNN": "Klassisches CNN", "Deep convolutional network": "Tiefes Faltungsnetz", "Residual network": "Residualnetz", "Dense connections": "Dicht verknüpfte Schichten", "Multiscale features": "Merkmale auf mehreren Skalen", "Depthwise separable CNN": "Tiefenweise separierbares CNN", "Efficient mobile CNN": "Effizientes mobiles CNN", "Compound-scaled CNN": "Mehrdimensional skaliertes CNN", "Fire modules": "Fire-Module", "Segmentation only": "Nur Segmentierung", "Particle segmentation (postponed)": "Kornsegmentierung (zurückgestellt)", "Direct PSD regression": "Direkte Schätzung der Korngrößenverteilung", "Select": "Auswählen", "Random or ImageNet backbone weights available.": "Zufällige oder ImageNet-vortrainierte Gewichte verfügbar.", "Random initialization only.": "Nur zufällige Initialisierung möglich.", "No datasets available": "Keine Datensätze vorhanden", "Choose a dataset": "Datensatz auswählen", "Unable to load datasets": "Datensätze konnten nicht geladen werden", "No training runs registered.": "Keine Trainingsläufe registriert.", "Invalid": "Ungültig", "Select a CNN architecture": "Bitte eine CNN-Architektur auswählen", "Training, validation and test must sum to 100%": "Training, Validierung und Test müssen zusammen 100 % ergeben.", "Learning rate must be positive": "Die Lernrate muss positiv sein.", "ImageNet initialization is not available for this model": "Für dieses Modell ist keine ImageNet-Initialisierung verfügbar.", "Training request running. This endpoint is synchronous; the request may take a long time.": "Das Training läuft. Die Anfrage wird synchron verarbeitet und kann längere Zeit dauern.", "Training failed: ": "Training fehlgeschlagen: ", "Failed to load runs: ": "Trainingsläufe konnten nicht geladen werden: ", "not returned": "nicht zurückgegeben", "NASNetMobile backbone": "NASNetMobile-Grundmodell"};
+      function hilfenErgaenzen(wurzel = document) {
+        // Sichtbare dynamische Beschriftungen übersetzen, ohne Werte, IDs oder APIs zu verändern.
+        const textknoten = document.createTreeWalker(wurzel, NodeFilter.SHOW_TEXT);
+        let knoten;
+        while ((knoten = textknoten.nextNode())) {
+          if (['SCRIPT', 'STYLE'].includes(knoten.parentElement?.tagName)) continue;
+          const inhalt = knoten.textContent;
+          const sauber = inhalt.trim();
+          if (beschriftungen[sauber] && beschriftungen[sauber] !== sauber) {
+            knoten.textContent = inhalt.replace(sauber, beschriftungen[sauber]);
+          }
+        }
+
+        for (const feld of wurzel.querySelectorAll('input, select, textarea')) {
+          if (feld.title || feld.type === 'hidden') continue;
+          const schluessel = feld.name || feld.id.replace(/^f_/, '');
+          if (hilfen[schluessel]) feld.title = hilfen[schluessel];
+          else if (/^mm\d+$/.test(schluessel)) {
+            feld.title = 'Massenanteil dieser Korngrößenklasse in Prozent. Alle relevanten Anteile ergeben zusammen 100 %.';
+          }
+        }
+        for (const schalter of wurzel.querySelectorAll('[data-panel]')) {
+          if (bereiche[schalter.dataset.panel]) schalter.title = bereiche[schalter.dataset.panel];
+        }
+        for (const schalter of wurzel.querySelectorAll('button:not([title])')) {
+          const beschriftung = schalter.textContent.trim();
+          if (beschriftung) schalter.title = 'Funktion: ' + beschriftung;
+        }
+        for (const etikett of wurzel.querySelectorAll('label')) {
+          const feld = etikett.control || etikett.querySelector('input,select,textarea');
+          if (feld?.title && !etikett.title) etikett.title = feld.title;
+        }
+      }
+      hilfenErgaenzen();
+      const beobachter = new MutationObserver(() => hilfenErgaenzen());
+      beobachter.observe(document.body, { childList: true, subtree: true });
+    })();
+</script>
+</body>
 </html>

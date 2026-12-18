@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="de">
     <head>
         <meta name="MSRAI_Label_c3feb43e-95d4-42a1-ae97-85d136991a95_AI_Disclosure" content="Made with AI">
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
-        <title>GrainLens | PSD Prediction</title>
+        <title>GrainLens | Korngrößenvorhersage</title>
         <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
         <style>
             /* Same provisional palette used by the updated annotation and training pages. */
@@ -270,12 +270,12 @@
     <body>
             <!-- Page header -->
         <header>
-            <img src="/static/Geotechnical Department.png" alt="Geotechnical Department">
+            <img src="/static/Geotechnical Department.png" alt="Fachbereich Geotechnik">
             <div>
                 <h1>GrainLens</h1>
-                <p>Particle-size distribution prediction</p>
+                <p>Vorhersage der Korngrößenverteilung</p>
             </div>
-            <img src="/static/Uni-Logo.jpeg" alt="University logo">
+            <img src="/static/Uni-Logo.jpeg" alt="Universitätslogo">
         </header>
 
         <!-- Prediction controls and result visualization -->
@@ -283,67 +283,67 @@
             <div class="result-layout">
                 <section class="left-column">
                     <div class="card">
-                        <h2>Prediction configuration</h2>
-                        <label for="model">Model</label>
-                        <select id="model">
-                            <option value="">Loading models...</option>
+                        <h2>Vorhersage konfigurieren</h2>
+                        <label for="model">Modell</label>
+                        <select id="model" title="Wählen Sie eine bereits trainierte CNN-Architektur.">
+                            <option value="">Modelle werden geladen …</option>
                         </select>
                         <label for="version">Version</label>
-                        <select id="version" disabled>
-                            <option value="">Select a model first</option>
+                        <select id="version" disabled title="Wählen Sie die gespeicherte Version des Modells.">
+                            <option value="">Zuerst ein Modell auswählen</option>
                         </select>
-                        <label for="imageInput">Prediction image (JPEG)</label>
-                        <input type="file" id="imageInput" accept="image/jpeg,.jpg,.jpeg">
+                        <label for="imageInput">Bild für die Vorhersage (JPEG)</label>
+                        <input type="file" id="imageInput" accept="image/jpeg,.jpg,.jpeg" title="Wählen Sie eine JPEG-Fotografie für die Korngrößenvorhersage.">
                         <div class="preview">
-                            <img id="imagePreview" alt="Selected soil photograph preview" hidden>
+                            <img id="imagePreview" alt="Vorschau der ausgewählten Bodenaufnahme" hidden>
                         </div>
-                        <button type="button" id="predictButton">Predict PSD</button>
+                        <button type="button" id="predictButton" title="Überträgt das Bild und berechnet die vorhergesagten Kornanteile.">Korngrößenverteilung vorhersagen</button>
                         <p id="predictionStatus" class="status" role="status" aria-live="polite"></p>
                     </div>
                 </section>
                 <div class="right-column">
                     <section class="card">
-                        <h2>Predicted fractions</h2>
-                        <table id="fractionsTable">
+                        <h2>Vorhergesagte Kornanteile</h2>
+                        <table id="fractionsTable" title="Tabelle der vom Modell vorhergesagten Korngrößenanteile.">
                             <thead>
                                 <tr>
-                                    <th>Fraction label [mm]</th>
-                                    <th>Percentage [%]</th>
+                                    <th>Korngrößenklasse [mm]</th>
+                                    <th>Anteil [%]</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 <tr>
-                                    <td colspan="2">No prediction yet</td>
+                                    <td colspan="2">Noch keine Vorhersage</td>
                                 </tr>
                             </tbody>
                         </table>
                     </section>
                     <section class="card">
-                        <h2>Cumulative PSD</h2>
-                        <p class="hint" id="cumulativeNote">Cumulative passing values require confirmation that the model's fraction labels represent ordered upper grain-size boundaries. Until then, this view shows only an illustrative cumulative sum, not a verified sieve passing curve.</p>
-                        <table id="cumulativeTable">
+                        <h2>Kumulierte Korngrößenverteilung</h2>
+                        <p class="hint" id="cumulativeNote">Für einen tatsächlichen Siebdurchgang muss bestätigt werden, dass die Klassenbezeichnungen geordnete obere Korngrenzen darstellen. Bis dahin wird nur eine beispielhafte kumulierte Summe angezeigt, keine validierte Sieblinie.</p>
+                        <table id="cumulativeTable" title="Aufsummierte Kornanteile in aufsteigender Reihenfolge der Nennkorndurchmesser.">
                             <thead>
                                 <tr>
-                                    <th>Nominal diameter [mm]</th>
-                                    <th>Cumulative sum [%]</th>
+                                    <th>Nennkorndurchmesser [mm]</th>
+                                    <th>Kumulierte Summe [%]</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 <tr>
-                                    <td colspan="2">No prediction yet</td>
+                                    <td colspan="2">Noch keine Vorhersage</td>
                                 </tr>
                             </tbody>
                         </table>
                     </section>
                     <section class="card">
-                        <h2>Cumulative PSD curve</h2>
+                        <h2>Kurve der kumulierten Korngrößenverteilung</h2>
                         <div class="chart-wrap">
-                            <canvas id="psdChart" role="img" aria-label="Cumulative percentage versus nominal grain diameter"></canvas>
+                            <canvas id="psdChart" role="img" aria-label="Kumulierter Anteil über dem Nennkorndurchmesser" title="Zeigt eine beispielhafte kumulierte Kurve. Sie ist noch keine validierte Sieblinie."></canvas>
                         </div>
-                        <p class="muted" id="chartStatus">Select a model and photograph to display a prediction.</p>
+                        <p class="muted" id="chartStatus">Wählen Sie ein Modell und eine Fotografie aus, um eine Vorhersage anzuzeigen.</p>
                     </section>
                     <section class="card">
-                        <h2>Geotechnical parameters</h2>
+                        <h2>Geotechnische Kennwerte</h2>
                         <div class="stats-grid">
                             <div class="stat-card">
                                 <h3>D10</h3>
@@ -370,14 +370,14 @@
                                 <span id="Cc">–</span>
                             </div>
                         </div>
-                        <p class="hint">D10, D30, D50, D60, Cu and Cc are not calculated until the grain-size intervals and cumulative passing convention are verified. A nominal fraction label alone is not sufficient to determine these values reliably.</p>
+                        <p class="hint">D10, D30, D50, D60, Cu und Cc werden erst berechnet, wenn die Korngrößenintervalle und die Konvention des kumulierten Durchgangs überprüft sind. Eine Klassenbezeichnung allein reicht dafür nicht aus.</p>
                     </section>
                     <section class="card">
-                        <h2>Prediction metadata</h2>
+                        <h2>Angaben zur Vorhersage</h2>
                         <table>
                             <tbody>
                                 <tr>
-                                    <td>Model</td>
+                                    <td>Modell</td>
                                     <td id="metaModel">–</td>
                                 </tr>
                                 <tr>
@@ -385,15 +385,15 @@
                                     <td id="metaVersion">–</td>
                                 </tr>
                                 <tr>
-                                    <td>Request duration</td>
+                                    <td>Bearbeitungsdauer</td>
                                     <td id="metaTime">–</td>
                                 </tr>
                                 <tr>
-                                    <td>Date</td>
+                                    <td>Datum</td>
                                     <td id="metaDate">–</td>
                                 </tr>
                                 <tr>
-                                    <td>Image</td>
+                                    <td>Bild</td>
                                     <td id="metaImage">–</td>
                                 </tr>
                                 <tr>
@@ -413,7 +413,7 @@
                 <strong>Betreuer</strong>
                 <br>Sascha Henke<br>Univ.-Prof. Dr.–Ing. habil<br>📧 sascha.henke@hsu-hh.de<br>📞 +49406541-3351
             </div>
-            <div class="footer-center">Computer Vision Projekt</div>
+            <div class="footer-center">Projekt zur computergestützten Bildanalyse</div>
             <div class="footer-right">
                 <strong>Wissenschaftlicher Mitarbeiter</strong>
                 <br>Jorge Enrique Caballero Castillo<br>M.Sc.KI (Student), M.Sc. Geologie, B.Sc. Computerwissenschaft, B.Sc.Geoingenieurwesen<br>📧 caballej@hsu-hh.de<br>📞 +49406541-2927
@@ -439,7 +439,7 @@
                     const response = await fetch(url, options);
                     const result = await response.json().catch( () => ({}));
                     if (!response.ok || result.success === false)
-                        throw new Error(typeof result.detail === 'string' ? result.detail : result.message || `Request failed (HTTP ${response.status})`);
+                        throw new Error(typeof result.detail === 'string' ? result.detail : result.message || `Anfrage fehlgeschlagen (HTTP ${response.status})`);
                     return result;
                 }
                 function resetSelect(select, placeholder) {
@@ -450,33 +450,33 @@
                 // Load completed model names and their registered versions.
                 async function loadModels() {
                     const select = $('model');
-                    resetSelect(select, 'Select a model...');
+                    resetSelect(select, 'Modell auswählen …');
                     try {
                         const models = await getJSON('/prediction/models');
                         if (!Array.isArray(models))
-                            throw Error('Invalid model list');
+                            throw Error('Ungültige Modellliste');
                         models.forEach(item => {
                             if (item.ModelName)
                                 select.add(new Option(item.ModelName,item.ModelName));
                         }
                         );
                         if (!models.length)
-                            setStatus('No completed models are available.');
+                            setStatus('Keine fertig trainierten Modelle vorhanden.');
                     } catch (error) {
                         setStatus(`Unable to load models: ${error.message}`, true);
                     }
                 }
                 async function loadVersions(name) {
                     const select = $('version');
-                    resetSelect(select, name ? 'Loading versions...' : 'Select a model first');
+                    resetSelect(select, name ? 'Versionen werden geladen …' : 'Zuerst ein Modell auswählen');
                     select.disabled = true;
                     if (!name)
                         return;
                     try {
                         const versions = await getJSON(`/prediction/versions/${encodeURIComponent(name)}`);
-                        resetSelect(select, 'Select a version...');
+                        resetSelect(select, 'Version auswählen …');
                         if (!Array.isArray(versions))
-                            throw Error('Invalid version list');
+                            throw Error('Ungültige Versionsliste');
                         versions.forEach(item => {
                             if (Number.isInteger(Number(item.ModelVersion)))
                                 select.add(new Option(`Version ${item.ModelVersion}`,String(item.ModelVersion)));
@@ -484,9 +484,9 @@
                         );
                         select.disabled = !versions.length;
                         if (!versions.length)
-                            setStatus('No completed versions available for this model.');
+                            setStatus('Für dieses Modell sind keine abgeschlossenen Versionen vorhanden.');
                     } catch (error) {
-                        resetSelect(select, 'Versions unavailable');
+                        resetSelect(select, 'Versionen nicht verfügbar');
                         setStatus(error.message, true);
                     }
                 }
@@ -501,7 +501,7 @@
                         chart.destroy();
                         chart = null;
                     }
-                    $('chartStatus').textContent = 'No prediction available.';
+                    $('chartStatus').textContent = 'Keine Vorhersage vorhanden.';
                 }
                 function rowsInto(tableId, entries, decimals=2) {
                     const body = $(tableId).querySelector('tbody');
@@ -518,20 +518,20 @@
                 }
                 function validateFractions(fractions) {
                     if (!fractions || typeof fractions !== 'object' || Array.isArray(fractions))
-                        throw Error('Prediction does not contain a PSD vector');
+                        throw Error('Die Vorhersage enthält keinen Korngrößenvektor.');
                     const entries = Object.entries(fractions).map( ([label,value]) => ({
                         label,
                         diameter: Number(label),
                         value: Number(value)
                     }));
                     if (!entries.length || entries.some(row => !Number.isFinite(row.diameter) || row.diameter <= 0 || !Number.isFinite(row.value) || row.value < -0.001))
-                        throw Error('Prediction contains invalid fractions');
+                        throw Error('Die Vorhersage enthält ungültige Kornanteile.');
                     entries.sort( (a, b) => a.diameter - b.diameter);
                     if (entries.some( (row, i) => i > 0 && row.diameter === entries[i - 1].diameter))
-                        throw Error('Duplicate grain diameters');
+                        throw Error('Doppelte Korndurchmesser');
                     const total = entries.reduce( (sum, row) => sum + row.value, 0);
                     if (Math.abs(total - 100) > 0.05)
-                        throw Error(`Predicted fractions sum to ${total.toFixed(3)}%, not 100%`);
+                        throw Error(`Die vorhergesagten Anteile ergeben zusammen ${total.toFixed(3)} % statt 100 %`);
                     return entries;
                 }
                 function cumulativePoints(entries) {
@@ -551,14 +551,14 @@
                         chart = null;
                     }
                     if (typeof Chart === 'undefined') {
-                        $('chartStatus').textContent = 'Chart.js is unavailable; numerical results are shown above.';
+                        $('chartStatus').textContent = 'Chart.js ist nicht verfügbar; die Zahlenwerte stehen in den Tabellen.';
                         return;
                     }
                     chart = new Chart($('psdChart').getContext('2d'),{
                         type: 'line',
                         data: {
                             datasets: [{
-                                label: 'Illustrative cumulative sum',
+                                label: 'Beispielhafte kumulierte Summe',
                                 data: points,
                                 borderColor: '#8a1538',
                                 backgroundColor: '#8a1538',
@@ -581,7 +581,7 @@
                                     type: 'logarithmic',
                                     title: {
                                         display: true,
-                                        text: 'Nominal diameter [mm]'
+                                        text: 'Nennkorndurchmesser [mm]'
                                     }
                                 },
                                 y: {
@@ -589,20 +589,20 @@
                                     max: 100,
                                     title: {
                                         display: true,
-                                        text: 'Cumulative sum [%]'
+                                        text: 'Kumulierte Summe [%]'
                                     }
                                 }
                             }
                         }
                     });
-                    $('chartStatus').textContent = 'Illustrative cumulative sum using numerical diameter values on a logarithmic axis.';
+                    $('chartStatus').textContent = 'Beispielhafte kumulierte Summe mit logarithmischer Durchmesserachse.';
                 }
                 function fillMetadata(model, version, fileName, elapsed, id) {
                     const values = {
                         metaModel: model,
                         metaVersion: version,
                         metaImage: fileName,
-                        metaTime: `${Math.round(elapsed)} ms (including upload and model loading)`,
+                        metaTime: `${Math.round(elapsed)} ms (einschließlich Upload und Modellladen)`,
                         metaDate: new Date().toLocaleString(),
                         metaID: id ?? '–'
                     };
@@ -616,24 +616,24 @@
                       , version = $('version').value
                       , image = $('imageInput').files[0];
                     if (!model) {
-                        setStatus('Please select a model.', true);
+                        setStatus('Bitte ein Modell auswählen.', true);
                         return;
                     }
                     if (!version) {
-                        setStatus('Please select a model version.', true);
+                        setStatus('Bitte eine Modellversion auswählen.', true);
                         return;
                     }
                     if (!image) {
-                        setStatus('Please select a JPEG photograph.', true);
+                        setStatus('Bitte eine JPEG-Fotografie auswählen.', true);
                         return;
                     }
                     if (!/\.jpe?g$/i.test(image.name)) {
-                        setStatus('Please select a JPEG file (.jpg or .jpeg).', true);
+                        setStatus('Bitte eine JPEG-Datei (.jpg oder .jpeg) auswählen.', true);
                         return;
                     }
                     busy = true;
                     $('predictButton').disabled = true;
-                    setStatus('Generating PSD prediction...');
+                    setStatus('Korngrößenverteilung wird vorhergesagt …');
                     resetOutput();
                     try {
                         const data = new FormData();
@@ -652,7 +652,7 @@
                         rowsInto('cumulativeTable', points.map(row => [row.x, row.y]));
                         drawChart(points);
                         fillMetadata(model, version, image.name, elapsed, result.ModelVersionID);
-                        setStatus('Prediction completed.');
+                        setStatus('Vorhersage abgeschlossen.');
                     } catch (error) {
                         setStatus(`Prediction failed: ${error.message}`, true);
                     } finally {
@@ -681,5 +681,52 @@
             }
             )();
         </script>
-    </body>
+    <script>
+    /**
+     * Ergänzt Hilfetexte auch für dynamisch erzeugte Formularfelder.
+     * Technische Feldnamen und API-Parameter bleiben unverändert.
+     */
+    (() => {
+      const hilfen = {"ProjectName": "Eindeutige, verständliche Bezeichnung des Projekts.", "MaterialType": "Materialkategorie des Versuchsdatensatzes.", "Created": "Datum der Projektanlage.", "Description": "Kurze Beschreibung des Projekts oder der Mischung.", "SampleLabel": "Kennzeichnung der tatsächlich hergestellten Mischung.", "PreparationDate": "Datum, an dem die Mischung vorbereitet wurde.", "Manufacturer": "Hersteller der Kamera.", "CameraModel": "Modellbezeichnung der Kamera.", "ISO": "ISO-Empfindlichkeit der Aufnahme.", "Focus": "Fokuseinstellung der Kamera.", "ExposureTime": "Belichtungszeit der Aufnahme.", "FlashMode": "Blitzmodus der Aufnahme.", "FocalLength": "Brennweite des Objektivs.", "Objective": "Verwendetes Objektiv.", "Extension": "Zusätzliche optische Verlängerung.", "CaptureTime": "Aufnahmezeitpunkt zur eindeutigen Zuordnung der Fotografie.", "tileSize": "Kantenlänge eines Bildausschnitts in Pixeln.", "tileStride": "Abstand zwischen den Startpunkten benachbarter Bildausschnitte.", "padding": "Behandlung des Bildrandes beim Erzeugen der Ausschnitte.", "baseSeed": "Zufallsstartwert für reproduzierbare Augmentierungen.", "brightness": "Maximale Änderung der Bildhelligkeit bei der Augmentierung.", "contrast": "Kontrastvariation bei der Augmentierung.", "saturation": "Variation der Farbsättigung.", "hue": "Variation des Farbtons.", "camFiles": "Wählen Sie die XLD-Messdateien aus. Die Originaldateien werden nicht dauerhaft gespeichert."};
+      const bereiche = {"dataset": "Öffnet die Projektverwaltung zum Anlegen oder Löschen von Projekten.", "mixture": "Erfasst eine physisch vorbereitete Mischung innerhalb des ausgewählten Projekts.", "camera": "Erfasst Kameradaten und Aufnahmeeinstellungen.", "material": "Erfasst die bekannten prozentualen Korngrößenanteile der Mischung.", "sample": "Registriert die ausgewählte Fotografie in der bestehenden Datenbank.", "camsizer": "Liest CamSizer-XLD-Messungen ein und ordnet sie der Mischung zu.", "processing": "Legt Ausschnittbildung und Augmentierung für die Vorverarbeitung fest."};
+      const beschriftungen = {"PSD | Image annotation": "GrainLens | Proben- und Bilddaten", "Experimental mixtures, photographs and CamSizer measurements": "Versuchsmischungen, Fotografien und CamSizer-Messungen", "Open photographs": "Fotografien öffnen", "Previous": "Vorheriges Bild", "Next": "Nächstes Bild", "Project": "Projekt", "Prepared mixture": "Vorbereitete Mischung", "Camera": "Kamera", "PSD fractions": "Korngrößenanteile", "Photograph": "Fotografie", "Preprocessing configuration": "Vorverarbeitung konfigurieren", "Prepared mixture label": "Bezeichnung der Mischung", "Camera configuration": "Kamerakonfiguration", "Reference PSD": "Referenzkorngrößenverteilung", "Select a project": "Projekt auswählen", "Select a mixture": "Mischung auswählen", "Select a camera configuration": "Kamerakonfiguration auswählen", "Select a PSD record": "Referenzverteilung auswählen", "Loading registered projects and mixtures...": "Registrierte Projekte und Mischungen werden geladen …", "Open a folder of JPEG or Fujifilm RAF photographs to begin.": "Öffnen Sie zunächst einen Ordner mit JPEG- oder Fujifilm-RAF-Fotografien.", "Selected image:": "Ausgewähltes Bild:", "Capture time:": "Aufnahmezeitpunkt:", "Registration:": "Registrierung:", "None": "Keine", "Not available": "Nicht verfügbar", "Not checked": "Nicht geprüft", "Details": "Einzelheiten", "Close": "Schließen", "Close panel": "Bereich schließen", "Current annotation context": "Aktuelle Zuordnung", "Photograph thumbnails": "Vorschaubilder der Fotografien", "Selected experimental photograph": "Ausgewählte Versuchsaufnahme", "Geotechnical Department": "Fachbereich Geotechnik", "University logo": "Universitätslogo", "PSD | CNN Training": "GrainLens | Modelltraining", "CNN Training": "CNN-Modelltraining", "Particle-size distribution estimation": "Schätzung der Korngrößenverteilung", "Available models": "Verfügbare Modelle", "Choose a direct PSD regression architecture. U-Net remains excluded because it produces spatial maps.": "Wählen Sie eine Architektur zur direkten Schätzung der Korngrößenverteilung. U-Net wird hier nicht angeboten, da es räumliche Segmentierungskarten erzeugt.", "Training configuration": "Trainingskonfiguration", "Selected model": "Ausgewähltes Modell", "Experimental dataset": "Versuchsdatensatz", "Loading datasets...": "Datensätze werden geladen …", "Backbone initialization": "Initialisierung des Grundmodells", "Random": "Zufällig", "ImageNet pretrained": "Mit ImageNet vortrainiert", "Select a model first.": "Zuerst ein Modell auswählen.", "Physical-mixture partitions": "Aufteilung nach physischen Mischungen", "Choose how much data to use for training, validation, and testing. The same split will be used when comparing models on this dataset.": "Legen Sie die Anteile für Training, Validierung und Test fest. Für Modellvergleiche wird dieselbe Aufteilung nach physischen Mischungen verwendet.", "Training (%)": "Training (%)", "Validation (%)": "Validierung (%)", "Test (%)": "Test (%)", "Partition total": "Summe der Anteile", "Hyperparameters": "Hyperparameter", "Learning rate": "Lernrate", "Batch size": "Stapelgröße", "Epochs": "Epochen", "Split seed": "Zufallsstartwert der Datenaufteilung", "Training seed": "Zufallsstartwert des Trainings", "Training uses the images already prepared for this dataset. The training seed helps make repeated runs more consistent.": "Das Training verwendet die bereits aufbereiteten Bilder. Der Zufallsstartwert unterstützt die Reproduzierbarkeit.", "Start training": "Training starten", "Refresh results": "Ergebnisse aktualisieren", "Training runs": "Trainingsläufe", "Validation metrics shown here are tile-level metrics for saved runs. They are not independent test results.": "Die angezeigten Validierungskennwerte beziehen sich auf Bildausschnitte. Sie sind keine unabhängigen Testergebnisse.", "Model": "Modell", "Version": "Version", "Status": "Status", "Loss": "Verlust", "Date": "Datum", "Loading...": "Wird geladen …", "GrainLens | PSD Prediction": "GrainLens | Korngrößenvorhersage", "Particle-size distribution prediction": "Vorhersage der Korngrößenverteilung", "Prediction configuration": "Vorhersage konfigurieren", "Loading models...": "Modelle werden geladen …", "Select a model first": "Zuerst ein Modell auswählen", "Prediction image (JPEG)": "Bild für die Vorhersage (JPEG)", "Selected soil photograph preview": "Vorschau der ausgewählten Bodenaufnahme", "Predict PSD": "Korngrößenverteilung vorhersagen", "Predicted fractions": "Vorhergesagte Kornanteile", "Fraction label [mm]": "Korngrößenklasse [mm]", "Percentage [%]": "Anteil [%]", "No prediction yet": "Noch keine Vorhersage", "Cumulative PSD": "Kumulierte Korngrößenverteilung", "Nominal diameter [mm]": "Nennkorndurchmesser [mm]", "Cumulative sum [%]": "Kumulierte Summe [%]", "Cumulative PSD curve": "Kurve der kumulierten Korngrößenverteilung", "Cumulative percentage versus nominal grain diameter": "Kumulierter Anteil über dem Nennkorndurchmesser", "Select a model and photograph to display a prediction.": "Wählen Sie ein Modell und eine Fotografie aus, um eine Vorhersage anzuzeigen.", "Geotechnical parameters": "Geotechnische Kennwerte", "Prediction metadata": "Angaben zur Vorhersage", "Request duration": "Bearbeitungsdauer", "Image": "Bild", "Computer Vision Projekt": "Projekt zur computergestützten Bildanalyse", "Select a model...": "Modell auswählen …", "No completed models are available.": "Keine fertig trainierten Modelle vorhanden.", "Unable to load models: ": "Modelle konnten nicht geladen werden: ", "Loading versions...": "Versionen werden geladen …", "Select a version...": "Version auswählen …", "No completed versions available for this model.": "Für dieses Modell sind keine abgeschlossenen Versionen vorhanden.", "Versions unavailable": "Versionen nicht verfügbar", "No prediction available.": "Keine Vorhersage vorhanden.", "Chart.js is unavailable; numerical results are shown above.": "Chart.js ist nicht verfügbar; die Zahlenwerte stehen in den Tabellen.", "Illustrative cumulative sum": "Beispielhafte kumulierte Summe", "Illustrative cumulative sum using numerical diameter values on a logarithmic axis.": "Beispielhafte kumulierte Summe mit logarithmischer Durchmesserachse.", "Please select a model.": "Bitte ein Modell auswählen.", "Please select a model version.": "Bitte eine Modellversion auswählen.", "Please select a JPEG photograph.": "Bitte eine JPEG-Fotografie auswählen.", "Please select a JPEG file (.jpg or .jpeg).": "Bitte eine JPEG-Datei (.jpg oder .jpeg) auswählen.", "Generating PSD prediction...": "Korngrößenverteilung wird vorhergesagt …", "Prediction completed.": "Vorhersage abgeschlossen.", "Prediction failed: ": "Vorhersage fehlgeschlagen: ", "Prediction does not contain a PSD vector": "Die Vorhersage enthält keinen Korngrößenvektor.", "Prediction contains invalid fractions": "Die Vorhersage enthält ungültige Kornanteile.", "Duplicate grain diameters": "Doppelte Korndurchmesser", "Invalid model list": "Ungültige Modellliste", "Invalid version list": "Ungültige Versionsliste", "%, not 100%": " % statt 100 %", " (including upload and model loading)": " (einschließlich Upload und Modellladen)"};
+      function hilfenErgaenzen(wurzel = document) {
+        // Sichtbare dynamische Beschriftungen übersetzen, ohne Werte, IDs oder APIs zu verändern.
+        const textknoten = document.createTreeWalker(wurzel, NodeFilter.SHOW_TEXT);
+        let knoten;
+        while ((knoten = textknoten.nextNode())) {
+          if (['SCRIPT', 'STYLE'].includes(knoten.parentElement?.tagName)) continue;
+          const inhalt = knoten.textContent;
+          const sauber = inhalt.trim();
+          if (beschriftungen[sauber] && beschriftungen[sauber] !== sauber) {
+            knoten.textContent = inhalt.replace(sauber, beschriftungen[sauber]);
+          }
+        }
+
+        for (const feld of wurzel.querySelectorAll('input, select, textarea')) {
+          if (feld.title || feld.type === 'hidden') continue;
+          const schluessel = feld.name || feld.id.replace(/^f_/, '');
+          if (hilfen[schluessel]) feld.title = hilfen[schluessel];
+          else if (/^mm\d+$/.test(schluessel)) {
+            feld.title = 'Massenanteil dieser Korngrößenklasse in Prozent. Alle relevanten Anteile ergeben zusammen 100 %.';
+          }
+        }
+        for (const schalter of wurzel.querySelectorAll('[data-panel]')) {
+          if (bereiche[schalter.dataset.panel]) schalter.title = bereiche[schalter.dataset.panel];
+        }
+        for (const schalter of wurzel.querySelectorAll('button:not([title])')) {
+          const beschriftung = schalter.textContent.trim();
+          if (beschriftung) schalter.title = 'Funktion: ' + beschriftung;
+        }
+        for (const etikett of wurzel.querySelectorAll('label')) {
+          const feld = etikett.control || etikett.querySelector('input,select,textarea');
+          if (feld?.title && !etikett.title) etikett.title = feld.title;
+        }
+      }
+      hilfenErgaenzen();
+      const beobachter = new MutationObserver(() => hilfenErgaenzen());
+      beobachter.observe(document.body, { childList: true, subtree: true });
+    })();
+</script>
+</body>
 </html>

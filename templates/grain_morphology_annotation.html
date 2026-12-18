@@ -1,0 +1,702 @@
+<!doctype html>
+<html lang="de">
+  <head><meta name="MSRAI_Label_c3feb43e-95d4-42a1-ae97-85d136991a95_AI_Disclosure" content="Made with AI">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>GrainLens | Kornformanalyse</title>
+    <style>
+      body {
+        margin: 0;
+        background: #f5f3f2;
+        color: #24262d;
+        font: 15px/1.5 system-ui, Arial;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      header {
+        background: white;
+        border-bottom: 3px solid #8a1538;
+        padding: 16px 24px;
+      }
+
+      h1 {
+        margin: 0;
+        font-size: 24px;
+      }
+
+      .layout {
+        max-width: 1550px;
+        margin: auto;
+        padding: 16px;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 320px;
+        gap: 16px;
+      }
+
+      .panel {
+        background: white;
+        border: 1px solid #ddd;
+        border-radius: 12px;
+        padding: 16px;
+        min-width: 0;
+      }
+
+      button {
+        border: 0;
+        background: #8a1538;
+        color: white;
+        border-radius: 7px;
+        padding: 9px 12px;
+        margin: 3px;
+        cursor: pointer;
+        font: inherit;
+      }
+
+      button.secondary {
+        background: #eee3e7;
+        color: #551329;
+      }
+
+      button:focus-visible,
+      select:focus-visible {
+        outline: 3px solid #c18b54;
+      }
+
+      select {
+        width: 100%;
+        padding: 9px;
+        border: 1px solid #aaa;
+        border-radius: 7px;
+      }
+
+      label {
+        display: block;
+        font-weight: 600;
+        margin: 9px 0;
+      }
+
+      .row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+        align-items: center;
+      }
+
+      .stage {
+        background: #26323d;
+        overflow: auto;
+        max-height: 72vh;
+        min-height: 280px;
+        border-radius: 8px;
+      }
+
+      canvas {
+        display: block;
+        cursor: crosshair;
+      }
+
+      .help {
+        background: #f6edf0;
+        padding: 10px;
+        border-radius: 7px;
+      }
+
+      #status {
+        color: #64102a;
+        min-height: 22px;
+      }
+
+      #grains {
+        max-height: 260px;
+        overflow: auto;
+      }
+
+      .item {
+        padding: 5px;
+        border-bottom: 1px solid #eee;
+        display: flex;
+        justify-content: space-between;
+        gap: 4px;
+      }
+
+      .item button {
+        padding: 5px;
+      }
+
+      .metric {
+        border-bottom: 1px solid #eee;
+        padding: 4px;
+      }
+
+      small {
+        color: #555;
+      }
+
+      @media (max-width:800px) {
+        .layout {
+          grid-template-columns: 1fr;
+        }
+
+        .stage {
+          max-height: 50vh;
+        }
+      }
+    
+/* Gemeinsamer Kopf- und Fußbereich wie auf der GrainLens-Startseite. */
+body { min-height: 100vh; display: flex; flex-direction: column; }
+header { display: flex; align-items: center; justify-content: space-between; gap: 15px; padding: 12px 20px; }
+header img { height: 55px; max-width: 120px; object-fit: contain; }
+header > div { text-align: center; }
+header p { margin: 0; color: #606772; font-size: .9rem; }
+main.layout { flex: 1; width: 100%; }
+footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 20px; padding: 12px 20px; background: #8a1538; color: white; font-size: .85rem; }
+.footer-left, .footer-right { width: 30%; }
+.footer-center { width: 30%; text-align: center; font-weight: bold; }
+@media (max-width: 620px) { header img { height: 35px; } header h1 { font-size: 1.1rem; } footer > div { width: auto !important; } }
+</style>
+  </head>
+  <body>
+    <header>
+            <img src="/static/Geotechnical Department.png" alt="Fachbereich Geotechnik">
+            <div>
+                <h1>GrainLens</h1>
+                <p>Kornformanalyse · Einzelkornannotation</p>
+            </div>
+            <img src="/static/Uni-Logo.jpeg" alt="Universitätslogo">
+        </header>
+    <main class="layout">
+      <section class="panel">
+        <label>
+          Projekt
+          <select id="project" title="Wählen Sie ein bereits registriertes Projekt."></select>
+        </label>
+        <label>
+          Vorbereitete Mischung
+          <select id="mixture" title="Wählen Sie eine vorhandene physische Mischung."></select>
+        </label>
+        <label>
+          Registrierte Fotografie
+          <select id="photo" title="Wählen Sie eine registrierte Fotografie. Gespeicherte Polygone werden automatisch eingeblendet."></select>
+        </label>
+        <p class="help" id="state">Noch keine Fotografie ausgewählt.</p>
+        <p class="help">
+          Markieren Sie die sichtbare Außenkontur eines Korns durch Klicks.
+          Nicht markierte Körner gelten nicht automatisch als Hintergrund.
+        </p>
+        <div class="row">
+          <button id="save" title="Speichert das gezeichnete Korn als eigene Instanz mit Polygonkoordinaten in der Datenbank.">Korn speichern</button>
+          <button id="edit" class="secondary" title="Übernimmt die Punkte des ausgewählten Korns zur Korrektur. Beim Speichern entsteht eine neue Revision.">Ausgewähltes Korn bearbeiten</button>
+          <button id="undo" class="secondary" title="Entfernt den zuletzt gesetzten Polygonpunkt.">Punkt zurück</button>
+          <button id="cancel" class="secondary" title="Verwirft die derzeitige Polygoneingabe, ohne gespeicherte Daten zu ändern.">Eingabe verwerfen</button>
+          <button id="plus" class="secondary" title="Vergrößert die Bildansicht. Die Originalkoordinaten bleiben erhalten.">Vergrößern</button>
+          <button id="minus" class="secondary" title="Verkleinert die Bildansicht.">Verkleinern</button>
+          <button id="fit" class="secondary" title="Passt die Fotografie an die verfügbare Breite an.">Einpassen</button>
+        </div>
+        <div class="stage" id="stage">
+          <canvas id="canvas" title="Klicken Sie entlang der sichtbaren Kornkontur. Mindestens drei Punkte bilden eine Polygonmaske."></canvas>
+        </div>
+        <p id="status" role="status" aria-live="polite">Projekte werden geladen.</p>
+      </section>
+      <aside class="panel">
+        <h2>Annotation</h2>
+        <label>
+          Sichtbarkeit
+          <select id="visibility" title="Kennzeichnen Sie, ob das Korn vollständig, teilweise oder nur unsicher erkennbar ist.">
+            <option value="COMPLETE">Vollständig sichtbar</option>
+            <option value="PARTIAL">Teilweise sichtbar</option>
+            <option value="UNCERTAIN">Unsicher</option>
+          </select>
+        </label>
+        <button id="complete" title="Kennzeichnet die Bearbeitung dieser Fotografie als abgeschlossen, unabhängig von der Kornzahl.">Als abgeschlossen markieren</button>
+        <button id="reopen" class="secondary" title="Setzt den Status auf in Bearbeitung. Bereits gespeicherte Körner bleiben erhalten.">Weiterbearbeiten</button>
+        <h2>Einzelkörner <span id="count">(0)</span></h2>
+        <div id="grains" title="Liste der einzelnen annotierten Körner. Wählen Sie ein Korn zur Anzeige seiner Messwerte."></div>
+        <h2>Formkennwerte (2D)</h2>
+        <div id="metrics">Bitte ein Korn auswählen.</div>
+        <p>
+          <small>
+            Die Koordinaten beziehen sich auf das Originalbild.
+            2D-Kennwerte sind keine dreidimensionale Sphärizität.
+            Polygonrevisionen bleiben gespeichert.
+          </small>
+        </p>
+      </aside>
+    </main>
+<!-- Gemeinsame Hochschul- und Projektinformationen. -->
+<footer id="footer">
+            <div class="footer-left">
+                <strong>Betreuer</strong><br>
+                Sascha Henke<br>
+                Univ.-Prof. Dr.–Ing. habil<br>
+                📧 sascha.henke@hsu-hh.de<br>
+                📞 +49406541-3351
+            </div>
+            <div class="footer-center">Projekt zur computergestützten Bildanalyse</div>
+            <div class="footer-right">
+                <strong>Wissenschaftlicher Mitarbeiter</strong><br>
+                Jorge Enrique Caballero Castillo<br>
+                M.Sc.KI (Student), M.Sc. Geologie, B.Sc. Computerwissenschaft, B.Sc.Geoingenieurwesen<br>
+                📧 caballej@hsu-hh.de<br>
+                📞 +49406541-2927
+            </div>
+        </footer>
+    <script>
+/**
+ * GrainLens: interaktive Einzelkornannotation.
+ *
+ * Fotografien stammen ausschließlich aus dem vorhandenen Sample-Register.
+ * Polygonänderungen werden über die Kornform-API revisionssicher gespeichert.
+ * Nicht annotierte Körner sind keine negativen Trainingsbeispiele.
+ */
+(() => {
+  'use strict';
+
+  const API = '/grain-morphology';
+  const $ = (id) => document.getElementById(id);
+  const canvas = $('canvas');
+  const context = canvas.getContext('2d');
+
+  const state = {
+    photographs: [],
+    photograph: null,
+    image: null,
+    grains: [],
+    points: [],
+    selectedKey: null,
+    editing: null,
+    zoom: 1,
+    revision: 0,
+    requestToken: 0,
+    busy: false
+  };
+
+  /** Eine Meldung sichtbar und für Screenreader zugänglich machen. */
+  function notify(message) {
+    $('status').textContent = message;
+  }
+
+  /** JSON-Antworten prüfen; HTTP-Fehler nicht stillschweigend übergehen. */
+  async function request(url, options = {}) {
+    const response = await fetch(url, options);
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const message = typeof data.detail === 'string'
+        ? data.detail
+        : `Serverfehler ${response.status}`;
+      throw new Error(message);
+    }
+    return data;
+  }
+
+  function jsonRequest(method, data) {
+    return {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data)
+    };
+  }
+
+  /** Auswahlfelder ohne HTML-Interpolation aufbauen. */
+  function setOptions(id, items, valueKey, display, placeholder) {
+    const select = $(id);
+    select.replaceChildren(new Option(placeholder, ''));
+    for (const item of items) {
+      select.add(new Option(display(item), String(item[valueKey])));
+    }
+  }
+
+  /** 2D-Kennwerte direkt aus den Polygonpunkten berechnen. */
+  function measurements(points) {
+    let twiceArea = 0;
+    let perimeter = 0;
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+
+    for (let i = 0; i < points.length; i++) {
+      const a = points[i];
+      const b = points[(i + 1) % points.length];
+      twiceArea += a[0] * b[1] - b[0] * a[1];
+      perimeter += Math.hypot(a[0] - b[0], a[1] - b[1]);
+      minX = Math.min(minX, a[0]);
+      maxX = Math.max(maxX, a[0]);
+      minY = Math.min(minY, a[1]);
+      maxY = Math.max(maxY, a[1]);
+    }
+
+    const area = Math.abs(twiceArea) / 2;
+    const width = maxX - minX;
+    const height = maxY - minY;
+    return {
+      'Fläche (px²)': area,
+      'Umfang (px)': perimeter,
+      'Äquivalentdurchmesser (px)': Math.sqrt(4 * area / Math.PI),
+      'Zirkularität': perimeter > 0
+        ? Math.min(1, 4 * Math.PI * area / (perimeter * perimeter)) : 0,
+      'Seitenverhältnis des Begrenzungsrahmens':
+        Math.max(width, height) / Math.max(1e-9, Math.min(width, height))
+    };
+  }
+
+  /** Bild und sämtliche gespeicherten Polygonkonturen zeichnen. */
+  function draw() {
+    if (!state.image) {
+      canvas.width = 600;
+      canvas.height = 300;
+      context.fillStyle = '#26323d';
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      return;
+    }
+
+    const scale = state.zoom;
+    canvas.width = Math.max(1, Math.round(state.image.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(state.image.naturalHeight * scale));
+    context.setTransform(scale, 0, 0, scale, 0, 0);
+    context.drawImage(state.image, 0, 0);
+
+    function polygon(points, color, closed) {
+      if (!points.length) return;
+      context.beginPath();
+      context.moveTo(points[0][0], points[0][1]);
+      for (const point of points.slice(1)) context.lineTo(point[0], point[1]);
+      if (closed) context.closePath();
+      context.strokeStyle = color;
+      context.lineWidth = 2 / scale;
+      context.stroke();
+      if (closed) {
+        context.fillStyle = 'rgba(0, 210, 215, 0.15)';
+        context.fill();
+      }
+      for (const point of points) {
+        context.beginPath();
+        context.arc(point[0], point[1], 3 / scale, 0, Math.PI * 2);
+        context.fillStyle = color;
+        context.fill();
+      }
+    }
+
+    state.grains.forEach((grain, index) => {
+      if (state.editing?.grain_key === grain.grain_key) return;
+      const selected = state.selectedKey === grain.grain_key;
+      polygon(grain.points, selected ? '#ffb52b' : '#00e4e4', true);
+      context.font = `${13 / scale}px sans-serif`;
+      context.fillStyle = 'white';
+      context.fillText(String(index + 1), grain.points[0][0] + 5 / scale,
+        grain.points[0][1] - 5 / scale);
+    });
+    polygon(state.points, '#ffea63', false);
+  }
+
+  /** Anzeigegröße ändern, ohne die gespeicherten Bildkoordinaten anzupassen. */
+  function fitImage() {
+    if (!state.image) return;
+    state.zoom = Math.max(0.03, Math.min(1,
+      ($('stage').clientWidth - 15) / state.image.naturalWidth));
+    draw();
+  }
+
+  /** Kornliste, Messwerte und aktuellen Annotationsstatus aktualisieren. */
+  function renderGrains() {
+    const list = $('grains');
+    list.replaceChildren();
+
+    state.grains.forEach((grain, index) => {
+      const row = document.createElement('div');
+      row.className = 'item';
+      const select = document.createElement('button');
+      select.type = 'button';
+      select.className = 'secondary';
+      select.textContent = `Korn ${index + 1}`;
+      select.addEventListener('click', () => {
+        state.selectedKey = grain.grain_key;
+        $('visibility').value = grain.visibility;
+        renderGrains();
+        draw();
+      });
+
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.textContent = 'Entfernen';
+      remove.addEventListener('click', () => deleteGrain(grain));
+      row.append(select, remove);
+      list.append(row);
+    });
+
+    $('count').textContent = `(${state.grains.length})`;
+    const selected = state.grains.find(
+      (grain) => grain.grain_key === state.selectedKey);
+    const panel = $('metrics');
+    panel.replaceChildren();
+    if (!selected) {
+      panel.textContent = 'Bitte ein Korn auswählen.';
+      return;
+    }
+    for (const [label, value] of Object.entries(measurements(selected.points))) {
+      const row = document.createElement('div');
+      row.className = 'metric';
+      row.textContent = `${label}: ${value.toFixed(4)}`;
+      panel.append(row);
+    }
+  }
+
+  /** Bereits vorhandene Polygone beim Öffnen automatisch wiederherstellen. */
+  async function loadAnnotations(token = state.requestToken) {
+    if (!state.photograph) return;
+    const result = await request(
+      `${API}/photographs/${state.photograph.SampleID}/annotations`);
+    if (token !== state.requestToken) return;
+    state.grains = result.grains;
+    state.revision = result.revision;
+    const label = result.status === 'COMPLETED' ? 'Abgeschlossen'
+      : result.status === 'NOT_STARTED' ? 'Nicht annotiert' : 'In Bearbeitung';
+    $('state').textContent = `${label} · ${state.grains.length} Körner · Revision ${state.revision}`;
+    renderGrains();
+    draw();
+  }
+
+  /** Fotografien nur aus dem bestehenden GrainLens-Register laden. */
+  async function loadPhotographs(preserveSampleId = null) {
+    const datasetId = Number($('project').value) || 0;
+    const mixtureId = Number($('mixture').value) || 0;
+    state.photographs = await request(
+      `${API}/photographs?dataset_id=${datasetId}&mixture_id=${mixtureId}`);
+    setOptions('photo', state.photographs, 'SampleID', (photo) => {
+      const label = photo.Status === 'COMPLETED' ? 'abgeschlossen'
+        : photo.Status ? 'in Bearbeitung' : 'nicht annotiert';
+      return `${photo.Label} · ${label} (${photo.GrainCount} Körner)`;
+    }, 'Fotografie auswählen');
+    if (preserveSampleId !== null) $('photo').value = String(preserveSampleId);
+    if (preserveSampleId === null) await openPhotograph();
+  }
+
+  /** Vorschau laden und erst danach passende Polygone anzeigen. */
+  async function openPhotograph() {
+    const token = ++state.requestToken;
+    const sampleId = Number($('photo').value);
+    state.photograph = state.photographs.find((p) => p.SampleID === sampleId) || null;
+    state.image = null;
+    state.grains = [];
+    state.points = [];
+    state.selectedKey = null;
+    state.editing = null;
+    renderGrains();
+    draw();
+    if (!state.photograph) {
+      $('state').textContent = 'Keine Fotografie ausgewählt.';
+      return;
+    }
+
+    const image = new Image();
+    image.addEventListener('load', async () => {
+      if (token !== state.requestToken) return;
+      state.image = image;
+      fitImage();
+      try {
+        await loadAnnotations(token);
+        notify('Fotografie und gespeicherte Kornmasken geladen.');
+      } catch (error) {
+        notify(`Annotationen konnten nicht geladen werden: ${error.message}`);
+      }
+    });
+    image.addEventListener('error', () => {
+      if (token === state.requestToken) notify('Bildvorschau konnte nicht geladen werden.');
+    });
+    image.src = `${API}/photographs/${sampleId}/preview`;
+  }
+
+  /** Ein Korn speichern oder als neue Revision korrigieren. */
+  async function saveGrain() {
+    if (state.busy) return;
+    if (!state.photograph || !state.image || state.points.length < 3) {
+      notify('Bitte eine Fotografie und mindestens drei Eckpunkte auswählen.');
+      return;
+    }
+    state.busy = true;
+    try {
+      const previous = state.editing;
+      await request(`${API}/photographs/${state.photograph.SampleID}/grains`,
+        jsonRequest('POST', {
+          grain_key: previous?.grain_key || null,
+          expected_revision: previous?.revision ?? null,
+          points: state.points,
+          visibility: $('visibility').value
+        }));
+      state.points = [];
+      state.editing = null;
+      state.selectedKey = null;
+      await loadAnnotations();
+      await loadPhotographs(state.photograph.SampleID);
+      notify('Korn dauerhaft gespeichert. Frühere Revisionen bleiben erhalten.');
+    } catch (error) {
+      notify(`Speichern fehlgeschlagen: ${error.message}`);
+    } finally {
+      state.busy = false;
+    }
+  }
+
+  /** Korn logisch löschen; die Revisionshistorie bleibt in SQLite. */
+  async function deleteGrain(grain) {
+    if (state.busy || !state.photograph) return;
+    if (!confirm('Korn entfernen? Die bisherige Revisionshistorie bleibt erhalten.')) return;
+    state.busy = true;
+    try {
+      await request(
+        `${API}/photographs/${state.photograph.SampleID}/grains/${encodeURIComponent(grain.grain_key)}`,
+        jsonRequest('DELETE', { expected_revision: grain.revision }));
+      state.selectedKey = null;
+      state.editing = null;
+      state.points = [];
+      await loadAnnotations();
+      await loadPhotographs(state.photograph.SampleID);
+      notify('Korn entfernt. Revisionshistorie erhalten.');
+    } catch (error) {
+      notify(`Entfernen fehlgeschlagen: ${error.message}`);
+    } finally {
+      state.busy = false;
+    }
+  }
+
+  /** Bearbeitungsstatus speichern, unabhängig von der Zahl der Körner. */
+  async function updateStatus(status) {
+    if (!state.photograph || state.busy) return;
+    state.busy = true;
+    try {
+      await request(`${API}/photographs/${state.photograph.SampleID}/status`,
+        jsonRequest('PUT', { status, expected_revision: state.revision }));
+      await loadAnnotations();
+      await loadPhotographs(state.photograph.SampleID);
+      notify('Annotationsstatus gespeichert.');
+    } catch (error) {
+      notify(`Statusänderung fehlgeschlagen: ${error.message}`);
+    } finally {
+      state.busy = false;
+    }
+  }
+
+  /** Bedienelemente erst registrieren, nachdem sie im HTML existieren. */
+  function bindEvents() {
+    $('project').addEventListener('change', async () => {
+      const datasetId = Number($('project').value);
+      const mixtures = state.mixtures.filter((m) => m.DatasetID === datasetId);
+      setOptions('mixture', mixtures, 'PreparedSampleID',
+        (m) => m.SampleLabel, 'Alle Mischungen');
+      try { await loadPhotographs(); } catch (error) { notify(error.message); }
+    });
+    $('mixture').addEventListener('change', () =>
+      loadPhotographs().catch((error) => notify(error.message)));
+    $('photo').addEventListener('change', openPhotograph);
+
+    canvas.addEventListener('click', (event) => {
+      if (!state.image || state.busy) return;
+      const rect = canvas.getBoundingClientRect();
+      const x = (event.clientX - rect.left) * canvas.width / rect.width / state.zoom;
+      const y = (event.clientY - rect.top) * canvas.height / rect.height / state.zoom;
+      if (x < 0 || y < 0 || x >= state.image.naturalWidth || y >= state.image.naturalHeight) return;
+      state.points.push([Number(x.toFixed(2)), Number(y.toFixed(2))]);
+      draw();
+    });
+
+    $('save').addEventListener('click', saveGrain);
+    $('edit').addEventListener('click', () => {
+      const grain = state.grains.find((g) => g.grain_key === state.selectedKey);
+      if (!grain) { notify('Bitte zuerst ein Korn auswählen.'); return; }
+      state.editing = grain;
+      state.points = grain.points.map((point) => [...point]);
+      $('visibility').value = grain.visibility;
+      draw();
+      notify('Polygon bearbeiten: Punkte zurücknehmen oder ergänzen und erneut speichern.');
+    });
+    $('undo').addEventListener('click', () => { state.points.pop(); draw(); });
+    $('cancel').addEventListener('click', () => {
+      state.points = [];
+      state.editing = null;
+      draw();
+    });
+    $('plus').addEventListener('click', () => {
+      state.zoom = Math.min(8, state.zoom * 1.4);
+      draw();
+    });
+    $('minus').addEventListener('click', () => {
+      state.zoom = Math.max(0.03, state.zoom / 1.4);
+      draw();
+    });
+    $('fit').addEventListener('click', fitImage);
+    $('complete').addEventListener('click', () => updateStatus('COMPLETED'));
+    $('reopen').addEventListener('click', () => updateStatus('IN_PROGRESS'));
+  }
+
+  /** Auswahlmöglichkeiten aus dem bestehenden PSD-Annotations-Endpunkt. */
+  async function initialize() {
+    bindEvents();
+    draw();
+    try {
+      const options = await request('/annotation/options');
+      state.mixtures = options.mixtures || [];
+      setOptions('project', options.datasets || [], 'DatasetID',
+        (d) => d.ProjectName, 'Projekt auswählen');
+      setOptions('mixture', [], 'PreparedSampleID',
+        (m) => m.SampleLabel, 'Alle Mischungen');
+      await loadPhotographs();
+      notify('Bitte Projekt, Mischung und registrierte Fotografie auswählen.');
+    } catch (error) {
+      notify(`Initialisierung fehlgeschlagen: ${error.message}`);
+    }
+  }
+
+  initialize();
+})();
+
+      </script>
+  <script>
+    /**
+     * Ergänzt Hilfetexte auch für dynamisch erzeugte Formularfelder.
+     * Technische Feldnamen und API-Parameter bleiben unverändert.
+     */
+    (() => {
+      const hilfen = {"ProjectName": "Eindeutige, verständliche Bezeichnung des Projekts.", "MaterialType": "Materialkategorie des Versuchsdatensatzes.", "Created": "Datum der Projektanlage.", "Description": "Kurze Beschreibung des Projekts oder der Mischung.", "SampleLabel": "Kennzeichnung der tatsächlich hergestellten Mischung.", "PreparationDate": "Datum, an dem die Mischung vorbereitet wurde.", "Manufacturer": "Hersteller der Kamera.", "CameraModel": "Modellbezeichnung der Kamera.", "ISO": "ISO-Empfindlichkeit der Aufnahme.", "Focus": "Fokuseinstellung der Kamera.", "ExposureTime": "Belichtungszeit der Aufnahme.", "FlashMode": "Blitzmodus der Aufnahme.", "FocalLength": "Brennweite des Objektivs.", "Objective": "Verwendetes Objektiv.", "Extension": "Zusätzliche optische Verlängerung.", "CaptureTime": "Aufnahmezeitpunkt zur eindeutigen Zuordnung der Fotografie.", "tileSize": "Kantenlänge eines Bildausschnitts in Pixeln.", "tileStride": "Abstand zwischen den Startpunkten benachbarter Bildausschnitte.", "padding": "Behandlung des Bildrandes beim Erzeugen der Ausschnitte.", "baseSeed": "Zufallsstartwert für reproduzierbare Augmentierungen.", "brightness": "Maximale Änderung der Bildhelligkeit bei der Augmentierung.", "contrast": "Kontrastvariation bei der Augmentierung.", "saturation": "Variation der Farbsättigung.", "hue": "Variation des Farbtons.", "camFiles": "Wählen Sie die XLD-Messdateien aus. Die Originaldateien werden nicht dauerhaft gespeichert."};
+      const bereiche = {"dataset": "Öffnet die Projektverwaltung zum Anlegen oder Löschen von Projekten.", "mixture": "Erfasst eine physisch vorbereitete Mischung innerhalb des ausgewählten Projekts.", "camera": "Erfasst Kameradaten und Aufnahmeeinstellungen.", "material": "Erfasst die bekannten prozentualen Korngrößenanteile der Mischung.", "sample": "Registriert die ausgewählte Fotografie in der bestehenden Datenbank.", "camsizer": "Liest CamSizer-XLD-Messungen ein und ordnet sie der Mischung zu.", "processing": "Legt Ausschnittbildung und Augmentierung für die Vorverarbeitung fest."};
+      const beschriftungen = {"PSD | Image annotation": "GrainLens | Proben- und Bilddaten", "Experimental mixtures, photographs and CamSizer measurements": "Versuchsmischungen, Fotografien und CamSizer-Messungen", "Open photographs": "Fotografien öffnen", "Previous": "Vorheriges Bild", "Next": "Nächstes Bild", "Project": "Projekt", "Prepared mixture": "Vorbereitete Mischung", "Camera": "Kamera", "PSD fractions": "Korngrößenanteile", "Photograph": "Fotografie", "Preprocessing configuration": "Vorverarbeitung konfigurieren", "Prepared mixture label": "Bezeichnung der Mischung", "Camera configuration": "Kamerakonfiguration", "Reference PSD": "Referenzkorngrößenverteilung", "Select a project": "Projekt auswählen", "Select a mixture": "Mischung auswählen", "Select a camera configuration": "Kamerakonfiguration auswählen", "Select a PSD record": "Referenzverteilung auswählen", "Loading registered projects and mixtures...": "Registrierte Projekte und Mischungen werden geladen …", "Open a folder of JPEG or Fujifilm RAF photographs to begin.": "Öffnen Sie zunächst einen Ordner mit JPEG- oder Fujifilm-RAF-Fotografien.", "Selected image:": "Ausgewähltes Bild:", "Capture time:": "Aufnahmezeitpunkt:", "Registration:": "Registrierung:", "None": "Keine", "Not available": "Nicht verfügbar", "Not checked": "Nicht geprüft", "Details": "Einzelheiten", "Close": "Schließen", "Close panel": "Bereich schließen", "Current annotation context": "Aktuelle Zuordnung", "Photograph thumbnails": "Vorschaubilder der Fotografien", "Selected experimental photograph": "Ausgewählte Versuchsaufnahme", "Geotechnical Department": "Fachbereich Geotechnik", "University logo": "Universitätslogo", "PSD | CNN Training": "GrainLens | Modelltraining", "CNN Training": "CNN-Modelltraining", "Particle-size distribution estimation": "Schätzung der Korngrößenverteilung", "Available models": "Verfügbare Modelle", "Choose a direct PSD regression architecture. U-Net remains excluded because it produces spatial maps.": "Wählen Sie eine Architektur zur direkten Schätzung der Korngrößenverteilung. U-Net wird hier nicht angeboten, da es räumliche Segmentierungskarten erzeugt.", "Training configuration": "Trainingskonfiguration", "Selected model": "Ausgewähltes Modell", "Experimental dataset": "Versuchsdatensatz", "Loading datasets...": "Datensätze werden geladen …", "Backbone initialization": "Initialisierung des Grundmodells", "Random": "Zufällig", "ImageNet pretrained": "Mit ImageNet vortrainiert", "Select a model first.": "Zuerst ein Modell auswählen.", "Physical-mixture partitions": "Aufteilung nach physischen Mischungen", "Choose how much data to use for training, validation, and testing. The same split will be used when comparing models on this dataset.": "Legen Sie die Anteile für Training, Validierung und Test fest. Für Modellvergleiche wird dieselbe Aufteilung nach physischen Mischungen verwendet.", "Training (%)": "Training (%)", "Validation (%)": "Validierung (%)", "Test (%)": "Test (%)", "Partition total": "Summe der Anteile", "Hyperparameters": "Hyperparameter", "Learning rate": "Lernrate", "Batch size": "Stapelgröße", "Epochs": "Epochen", "Split seed": "Zufallsstartwert der Datenaufteilung", "Training seed": "Zufallsstartwert des Trainings", "Training uses the images already prepared for this dataset. The training seed helps make repeated runs more consistent.": "Das Training verwendet die bereits aufbereiteten Bilder. Der Zufallsstartwert unterstützt die Reproduzierbarkeit.", "Start training": "Training starten", "Refresh results": "Ergebnisse aktualisieren", "Training runs": "Trainingsläufe", "Validation metrics shown here are tile-level metrics for saved runs. They are not independent test results.": "Die angezeigten Validierungskennwerte beziehen sich auf Bildausschnitte. Sie sind keine unabhängigen Testergebnisse.", "Model": "Modell", "Version": "Version", "Status": "Status", "Loss": "Verlust", "Date": "Datum", "Loading...": "Wird geladen …", "GrainLens | PSD Prediction": "GrainLens | Korngrößenvorhersage", "Particle-size distribution prediction": "Vorhersage der Korngrößenverteilung", "Prediction configuration": "Vorhersage konfigurieren", "Loading models...": "Modelle werden geladen …", "Select a model first": "Zuerst ein Modell auswählen", "Prediction image (JPEG)": "Bild für die Vorhersage (JPEG)", "Selected soil photograph preview": "Vorschau der ausgewählten Bodenaufnahme", "Predict PSD": "Korngrößenverteilung vorhersagen", "Predicted fractions": "Vorhergesagte Kornanteile", "Fraction label [mm]": "Korngrößenklasse [mm]", "Percentage [%]": "Anteil [%]", "No prediction yet": "Noch keine Vorhersage", "Cumulative PSD": "Kumulierte Korngrößenverteilung", "Nominal diameter [mm]": "Nennkorndurchmesser [mm]", "Cumulative sum [%]": "Kumulierte Summe [%]", "Cumulative PSD curve": "Kurve der kumulierten Korngrößenverteilung", "Cumulative percentage versus nominal grain diameter": "Kumulierter Anteil über dem Nennkorndurchmesser", "Select a model and photograph to display a prediction.": "Wählen Sie ein Modell und eine Fotografie aus, um eine Vorhersage anzuzeigen.", "Geotechnical parameters": "Geotechnische Kennwerte", "Prediction metadata": "Angaben zur Vorhersage", "Request duration": "Bearbeitungsdauer", "Image": "Bild", "Computer Vision Projekt": "Projekt zur computergestützten Bildanalyse"};
+      function hilfenErgaenzen(wurzel = document) {
+        // Sichtbare dynamische Beschriftungen übersetzen, ohne Werte, IDs oder APIs zu verändern.
+        const textknoten = document.createTreeWalker(wurzel, NodeFilter.SHOW_TEXT);
+        let knoten;
+        while ((knoten = textknoten.nextNode())) {
+          if (['SCRIPT', 'STYLE'].includes(knoten.parentElement?.tagName)) continue;
+          const inhalt = knoten.textContent;
+          const sauber = inhalt.trim();
+          if (beschriftungen[sauber] && beschriftungen[sauber] !== sauber) {
+            knoten.textContent = inhalt.replace(sauber, beschriftungen[sauber]);
+          }
+        }
+
+        for (const feld of wurzel.querySelectorAll('input, select, textarea')) {
+          if (feld.title || feld.type === 'hidden') continue;
+          const schluessel = feld.name || feld.id.replace(/^f_/, '');
+          if (hilfen[schluessel]) feld.title = hilfen[schluessel];
+          else if (/^mm\d+$/.test(schluessel)) {
+            feld.title = 'Massenanteil dieser Korngrößenklasse in Prozent. Alle relevanten Anteile ergeben zusammen 100 %.';
+          }
+        }
+        for (const schalter of wurzel.querySelectorAll('[data-panel]')) {
+          if (bereiche[schalter.dataset.panel]) schalter.title = bereiche[schalter.dataset.panel];
+        }
+        for (const schalter of wurzel.querySelectorAll('button:not([title])')) {
+          const beschriftung = schalter.textContent.trim();
+          if (beschriftung) schalter.title = 'Funktion: ' + beschriftung;
+        }
+        for (const etikett of wurzel.querySelectorAll('label')) {
+          const feld = etikett.control || etikett.querySelector('input,select,textarea');
+          if (feld?.title && !etikett.title) etikett.title = feld.title;
+        }
+      }
+      hilfenErgaenzen();
+      const beobachter = new MutationObserver(() => hilfenErgaenzen());
+      beobachter.observe(document.body, { childList: true, subtree: true });
+    })();
+</script>
+</body>
+</html>

@@ -71,18 +71,21 @@ class ColorDistortion:
         tf.debugging.assert_all_finite(image, 'Non-finite image')
         tf.debugging.assert_greater_equal(image, 0.)
         tf.debugging.assert_less_equal(image, 1.)
-        seeds = tf.random.experimental.stateless_split(
-            _seed(self.seed if seed is None else seed), num=4)
-        if self.brightness is not None and self.brightness > 0:
-            image = tf.image.stateless_random_brightness(image, self.brightness, seeds[0])
-        if self.contrast is not None and self.contrast > 0:
-            image = tf.image.stateless_random_contrast(image, 1-self.contrast,
-                                                       1+self.contrast, seeds[1])
-        # Hue/saturation operate on valid RGB values.
-        image = tf.clip_by_value(image, 0., 1.)
-        if self.saturation is not None and self.saturation > 0:
-            image = tf.image.stateless_random_saturation(image, 1-self.saturation,
-                                                         1+self.saturation, seeds[2])
-        if self.hue is not None and self.hue > 0:
-            image = tf.image.stateless_random_hue(image, self.hue, seeds[3])
-        return tf.clip_by_value(image, 0., 1.)
+        # Force stateless color kernels onto CPU: deterministic AdjustContrastv2
+        # is unsupported on some TensorFlow GPU builds. Seeds remain unchanged.
+        with tf.device("/CPU:0"):
+            seeds = tf.random.experimental.stateless_split(
+                _seed(self.seed if seed is None else seed), num=4)
+            if self.brightness is not None and self.brightness > 0:
+                image = tf.image.stateless_random_brightness(image, self.brightness, seeds[0])
+            if self.contrast is not None and self.contrast > 0:
+                image = tf.image.stateless_random_contrast(image, 1-self.contrast,
+                                                           1+self.contrast, seeds[1])
+            # Hue/saturation operate on valid RGB values.
+            image = tf.clip_by_value(image, 0., 1.)
+            if self.saturation is not None and self.saturation > 0:
+                image = tf.image.stateless_random_saturation(image, 1-self.saturation,
+                                                             1+self.saturation, seeds[2])
+            if self.hue is not None and self.hue > 0:
+                image = tf.image.stateless_random_hue(image, self.hue, seeds[3])
+            return tf.clip_by_value(image, 0., 1.)

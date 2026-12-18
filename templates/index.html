@@ -9,7 +9,7 @@
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <title>GrainLens | Startseite</title>
         <style>
-            /* Shared PSD interface palette. Exact Deformation-project CSS is still pending. */
+            /* Gemeinsame Farbpalette der Anwendung. */
             :root {
                 --primary: #8a1538;
                 --primary-dark: #64102a;
@@ -138,6 +138,25 @@
                 height: 160px;
             }
 
+            /* Vorschaubereich der Kornformanalyse ohne zusätzliche Bilddatei. */
+            .morphology-visual {
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: center;
+                gap: 8px;
+                background: linear-gradient(135deg, #efe8e2, #d9c8bc);
+                color: var(--primary-dark);
+            }
+            .morphology-symbol {
+                font-size: 112px;
+                line-height: 1;
+                font-weight: 700;
+            }
+            .morphology-caption {
+                font-weight: 600;
+                letter-spacing: .02em;
+            }
             .card-body {
                 flex: 1;
                 display: flex;
@@ -225,46 +244,46 @@
         </style>
     </head>
     <body>
-        <!-- Application identity and navigation header -->
+        <!-- Anwendungskennung und Kopfbereich -->
         <header>
-            <img src="/static/Geotechnical Department.png" alt="Geotechnical Department">
+            <img src="/static/Geotechnical Department.png" alt="Fachbereich Geotechnik">
             <div>
                 <h1>GrainLens</h1>
-                <p>Computer Vision Projekt</p>
+                <p>Projekt zur computergestützten Bildanalyse</p>
             </div>
             <img src="/static/Uni-Logo.jpeg" alt="Universitätslogo">
         </header>
 
-        <!-- Main workflow selection cards -->
+        <!-- Navigation zu den Arbeitsbereichen -->
         <main>
-            <h2>Wählen Sie eine Option aus</h2>
+            <h2>Arbeitsbereich auswählen</h2>
             <p class="intro">
-                Daten erfassen, CNN-Modelle trainieren oder die Korngrößenverteilung eines Bildes schätzen.
+                Korngrößenverteilungen bestimmen und die Form einzelner Sandkörner untersuchen. Wählen Sie den gewünschten Arbeitsschritt.
             </p>
             <nav class="container" aria-label="Hauptnavigation">
-                <a class="card" href="/annotation">
+                <a class="card" href="/annotation" title="Öffnet die Verwaltung der Projekte, Mischungen, Fotografien und Referenzdaten.">
                     <div class="card-visual">
                         <img src="/static/Annotierenwerkzeug.jpeg" alt="Vorschau der Bildannotation">
                     </div>
                     <div class="card-body">
-                        <h3>Datenannotation</h3>
+                        <h3>Proben- und Bilddaten</h3>
                         <p>Fotos, Materialanteile und CamSizer-Messdateien den vorbereiteten Proben zuordnen.</p>
-                        <span class="card-action">Annotation öffnen</span>
+                        <span class="card-action">Datenverwaltung öffnen</span>
                     </div>
                 </a>
 
-                <a class="card" href="/training">
+                <a class="card" href="/training" title="Konfiguriert und startet das Training der Modelle zur Korngrößenverteilung.">
                     <div class="card-visual">
                         <img src="/static/Training.png" alt="Vorschau des Modelltrainings">
                     </div>
                     <div class="card-body">
-                        <h3>Training</h3>
+                        <h3>Modelltraining</h3>
                         <p>CNN-Architektur, Datensatz und Trainingsparameter auswählen und Trainingsläufe ansehen.</p>
-                        <span class="card-action">Training öffnen</span>
+                        <span class="card-action">Modelltraining öffnen</span>
                     </div>
                 </a>
 
-                <a class="card" href="/prediction">
+                <a class="card" href="/prediction" title="Schätzt die Korngrößenverteilung einer JPEG-Fotografie mit einem trainierten Modell.">
                     <div class="card-visual prediction-visual" aria-hidden="true">
                         <svg viewBox="0 0 300 170" role="presentation" xmlns="http://www.w3.org/2000/svg">
                             <path d="M35 20 V142 H275" fill="none" stroke="#64102a" stroke-width="3" stroke-linecap="round"/>
@@ -275,15 +294,28 @@
                         </svg>
                     </div>
                     <div class="card-body">
-                        <h3>Schätzung</h3>
+                        <h3>Korngrößenverteilung</h3>
                         <p>Ein Bodenfoto auswählen und die vorhergesagten Kornanteile mit einem trainierten Modell anzeigen.</p>
-                        <span class="card-action">Schätzung öffnen</span>
+                        <span class="card-action">Vorhersage öffnen</span>
+                    </div>
+                </a>
+                <!-- Neuer Arbeitsbereich: Kornmasken und Formkennwerte. -->
+                <!-- Die Zieldatei muss im statischen Verzeichnis bereitgestellt werden. -->
+                <a class="card" href="/grain-morphology" title="Öffnet die Annotation einzelner Körner und ihre zweidimensionalen Formkennwerte.">
+                    <div class="card-visual morphology-visual" aria-hidden="true">
+                        <span class="morphology-symbol">◌</span>
+                        <span class="morphology-caption">Kornkonturen · Einzelkörner</span>
+                    </div>
+                    <div class="card-body">
+                        <h3>Kornformanalyse</h3>
+                        <p>Einzelne Körner mit Polygonmasken erfassen und zweidimensionale Formkennwerte wie Zirkularität, Seitenverhältnis und Konvexität bestimmen.</p>
+                        <span class="card-action">Kornformanalyse öffnen</span>
                     </div>
                 </a>
             </nav>
         </main>
 
-        <!-- University and project contact information -->
+        <!-- Hochschul- und Projektkontakte -->
         <footer id="footer">
             <div class="footer-left">
                 <strong>Betreuer</strong><br>
@@ -292,7 +324,7 @@
                 📧 sascha.henke@hsu-hh.de<br>
                 📞 +49406541-3351
             </div>
-            <div class="footer-center">Computer Vision Projekt</div>
+            <div class="footer-center">Projekt zur computergestützten Bildanalyse</div>
             <div class="footer-right">
                 <strong>Wissenschaftlicher Mitarbeiter</strong><br>
                 Jorge Enrique Caballero Castillo<br>
@@ -301,5 +333,52 @@
                 📞 +49406541-2927
             </div>
         </footer>
-    </body>
+    <script>
+    /**
+     * Ergänzt Hilfetexte auch für dynamisch erzeugte Formularfelder.
+     * Technische Feldnamen und API-Parameter bleiben unverändert.
+     */
+    (() => {
+      const hilfen = {"ProjectName": "Eindeutige, verständliche Bezeichnung des Projekts.", "MaterialType": "Materialkategorie des Versuchsdatensatzes.", "Created": "Datum der Projektanlage.", "Description": "Kurze Beschreibung des Projekts oder der Mischung.", "SampleLabel": "Kennzeichnung der tatsächlich hergestellten Mischung.", "PreparationDate": "Datum, an dem die Mischung vorbereitet wurde.", "Manufacturer": "Hersteller der Kamera.", "CameraModel": "Modellbezeichnung der Kamera.", "ISO": "ISO-Empfindlichkeit der Aufnahme.", "Focus": "Fokuseinstellung der Kamera.", "ExposureTime": "Belichtungszeit der Aufnahme.", "FlashMode": "Blitzmodus der Aufnahme.", "FocalLength": "Brennweite des Objektivs.", "Objective": "Verwendetes Objektiv.", "Extension": "Zusätzliche optische Verlängerung.", "CaptureTime": "Aufnahmezeitpunkt zur eindeutigen Zuordnung der Fotografie.", "tileSize": "Kantenlänge eines Bildausschnitts in Pixeln.", "tileStride": "Abstand zwischen den Startpunkten benachbarter Bildausschnitte.", "padding": "Behandlung des Bildrandes beim Erzeugen der Ausschnitte.", "baseSeed": "Zufallsstartwert für reproduzierbare Augmentierungen.", "brightness": "Maximale Änderung der Bildhelligkeit bei der Augmentierung.", "contrast": "Kontrastvariation bei der Augmentierung.", "saturation": "Variation der Farbsättigung.", "hue": "Variation des Farbtons.", "camFiles": "Wählen Sie die XLD-Messdateien aus. Die Originaldateien werden nicht dauerhaft gespeichert."};
+      const bereiche = {"dataset": "Öffnet die Projektverwaltung zum Anlegen oder Löschen von Projekten.", "mixture": "Erfasst eine physisch vorbereitete Mischung innerhalb des ausgewählten Projekts.", "camera": "Erfasst Kameradaten und Aufnahmeeinstellungen.", "material": "Erfasst die bekannten prozentualen Korngrößenanteile der Mischung.", "sample": "Registriert die ausgewählte Fotografie in der bestehenden Datenbank.", "camsizer": "Liest CamSizer-XLD-Messungen ein und ordnet sie der Mischung zu.", "processing": "Legt Ausschnittbildung und Augmentierung für die Vorverarbeitung fest."};
+      const beschriftungen = {"PSD | Image annotation": "GrainLens | Proben- und Bilddaten", "Experimental mixtures, photographs and CamSizer measurements": "Versuchsmischungen, Fotografien und CamSizer-Messungen", "Open photographs": "Fotografien öffnen", "Previous": "Vorheriges Bild", "Next": "Nächstes Bild", "Project": "Projekt", "Prepared mixture": "Vorbereitete Mischung", "Camera": "Kamera", "PSD fractions": "Korngrößenanteile", "Photograph": "Fotografie", "Preprocessing configuration": "Vorverarbeitung konfigurieren", "Prepared mixture label": "Bezeichnung der Mischung", "Camera configuration": "Kamerakonfiguration", "Reference PSD": "Referenzkorngrößenverteilung", "Select a project": "Projekt auswählen", "Select a mixture": "Mischung auswählen", "Select a camera configuration": "Kamerakonfiguration auswählen", "Select a PSD record": "Referenzverteilung auswählen", "Loading registered projects and mixtures...": "Registrierte Projekte und Mischungen werden geladen …", "Open a folder of JPEG or Fujifilm RAF photographs to begin.": "Öffnen Sie zunächst einen Ordner mit JPEG- oder Fujifilm-RAF-Fotografien.", "Selected image:": "Ausgewähltes Bild:", "Capture time:": "Aufnahmezeitpunkt:", "Registration:": "Registrierung:", "None": "Keine", "Not available": "Nicht verfügbar", "Not checked": "Nicht geprüft", "Details": "Einzelheiten", "Close": "Schließen", "Close panel": "Bereich schließen", "Current annotation context": "Aktuelle Zuordnung", "Photograph thumbnails": "Vorschaubilder der Fotografien", "Selected experimental photograph": "Ausgewählte Versuchsaufnahme", "Geotechnical Department": "Fachbereich Geotechnik", "University logo": "Universitätslogo", "PSD | CNN Training": "GrainLens | Modelltraining", "CNN Training": "CNN-Modelltraining", "Particle-size distribution estimation": "Schätzung der Korngrößenverteilung", "Available models": "Verfügbare Modelle", "Choose a direct PSD regression architecture. U-Net remains excluded because it produces spatial maps.": "Wählen Sie eine Architektur zur direkten Schätzung der Korngrößenverteilung. U-Net wird hier nicht angeboten, da es räumliche Segmentierungskarten erzeugt.", "Training configuration": "Trainingskonfiguration", "Selected model": "Ausgewähltes Modell", "Experimental dataset": "Versuchsdatensatz", "Loading datasets...": "Datensätze werden geladen …", "Backbone initialization": "Initialisierung des Grundmodells", "Random": "Zufällig", "ImageNet pretrained": "Mit ImageNet vortrainiert", "Select a model first.": "Zuerst ein Modell auswählen.", "Physical-mixture partitions": "Aufteilung nach physischen Mischungen", "Choose how much data to use for training, validation, and testing. The same split will be used when comparing models on this dataset.": "Legen Sie die Anteile für Training, Validierung und Test fest. Für Modellvergleiche wird dieselbe Aufteilung nach physischen Mischungen verwendet.", "Training (%)": "Training (%)", "Validation (%)": "Validierung (%)", "Test (%)": "Test (%)", "Partition total": "Summe der Anteile", "Hyperparameters": "Hyperparameter", "Learning rate": "Lernrate", "Batch size": "Stapelgröße", "Epochs": "Epochen", "Split seed": "Zufallsstartwert der Datenaufteilung", "Training seed": "Zufallsstartwert des Trainings", "Training uses the images already prepared for this dataset. The training seed helps make repeated runs more consistent.": "Das Training verwendet die bereits aufbereiteten Bilder. Der Zufallsstartwert unterstützt die Reproduzierbarkeit.", "Start training": "Training starten", "Refresh results": "Ergebnisse aktualisieren", "Training runs": "Trainingsläufe", "Validation metrics shown here are tile-level metrics for saved runs. They are not independent test results.": "Die angezeigten Validierungskennwerte beziehen sich auf Bildausschnitte. Sie sind keine unabhängigen Testergebnisse.", "Model": "Modell", "Version": "Version", "Status": "Status", "Loss": "Verlust", "Date": "Datum", "Loading...": "Wird geladen …", "GrainLens | PSD Prediction": "GrainLens | Korngrößenvorhersage", "Particle-size distribution prediction": "Vorhersage der Korngrößenverteilung", "Prediction configuration": "Vorhersage konfigurieren", "Loading models...": "Modelle werden geladen …", "Select a model first": "Zuerst ein Modell auswählen", "Prediction image (JPEG)": "Bild für die Vorhersage (JPEG)", "Selected soil photograph preview": "Vorschau der ausgewählten Bodenaufnahme", "Predict PSD": "Korngrößenverteilung vorhersagen", "Predicted fractions": "Vorhergesagte Kornanteile", "Fraction label [mm]": "Korngrößenklasse [mm]", "Percentage [%]": "Anteil [%]", "No prediction yet": "Noch keine Vorhersage", "Cumulative PSD": "Kumulierte Korngrößenverteilung", "Nominal diameter [mm]": "Nennkorndurchmesser [mm]", "Cumulative sum [%]": "Kumulierte Summe [%]", "Cumulative PSD curve": "Kurve der kumulierten Korngrößenverteilung", "Cumulative percentage versus nominal grain diameter": "Kumulierter Anteil über dem Nennkorndurchmesser", "Select a model and photograph to display a prediction.": "Wählen Sie ein Modell und eine Fotografie aus, um eine Vorhersage anzuzeigen.", "Geotechnical parameters": "Geotechnische Kennwerte", "Prediction metadata": "Angaben zur Vorhersage", "Request duration": "Bearbeitungsdauer", "Image": "Bild", "Computer Vision Projekt": "Projekt zur computergestützten Bildanalyse"};
+      function hilfenErgaenzen(wurzel = document) {
+        // Sichtbare dynamische Beschriftungen übersetzen, ohne Werte, IDs oder APIs zu verändern.
+        const textknoten = document.createTreeWalker(wurzel, NodeFilter.SHOW_TEXT);
+        let knoten;
+        while ((knoten = textknoten.nextNode())) {
+          if (['SCRIPT', 'STYLE'].includes(knoten.parentElement?.tagName)) continue;
+          const inhalt = knoten.textContent;
+          const sauber = inhalt.trim();
+          if (beschriftungen[sauber] && beschriftungen[sauber] !== sauber) {
+            knoten.textContent = inhalt.replace(sauber, beschriftungen[sauber]);
+          }
+        }
+
+        for (const feld of wurzel.querySelectorAll('input, select, textarea')) {
+          if (feld.title || feld.type === 'hidden') continue;
+          const schluessel = feld.name || feld.id.replace(/^f_/, '');
+          if (hilfen[schluessel]) feld.title = hilfen[schluessel];
+          else if (/^mm\d+$/.test(schluessel)) {
+            feld.title = 'Massenanteil dieser Korngrößenklasse in Prozent. Alle relevanten Anteile ergeben zusammen 100 %.';
+          }
+        }
+        for (const schalter of wurzel.querySelectorAll('[data-panel]')) {
+          if (bereiche[schalter.dataset.panel]) schalter.title = bereiche[schalter.dataset.panel];
+        }
+        for (const schalter of wurzel.querySelectorAll('button:not([title])')) {
+          const beschriftung = schalter.textContent.trim();
+          if (beschriftung) schalter.title = 'Funktion: ' + beschriftung;
+        }
+        for (const etikett of wurzel.querySelectorAll('label')) {
+          const feld = etikett.control || etikett.querySelector('input,select,textarea');
+          if (feld?.title && !etikett.title) etikett.title = feld.title;
+        }
+      }
+      hilfenErgaenzen();
+      const beobachter = new MutationObserver(() => hilfenErgaenzen());
+      beobachter.observe(document.body, { childList: true, subtree: true });
+    })();
+</script>
+</body>
 </html>

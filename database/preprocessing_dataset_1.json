@@ -1,0 +1,10 @@
+{
+  "baseSeed": 42,
+  "brightness": 0.1,
+  "contrast": 0.5,
+  "hue": 0.1,
+  "padding": "VALID",
+  "saturation": 0.25,
+  "tileSize": 512,
+  "tileStride": 512
+}

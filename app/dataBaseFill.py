@@ -56,6 +56,7 @@ METHOD_LABELS = {"flippinghorizontal": "flippinghorizontal",
 # In-process guard only. Separate FastAPI workers need persistent job locking.
 _worker_guard = threading.Lock()
 _active_datasets: set[int] = set()
+_pending_datasets: set[int] = set()
 
 
 def _positive_id(data: dict, name: str) -> int:
@@ -471,8 +472,9 @@ def PreprocessingImages(clientAnswer: dict, dbFile: str) -> threading.Thread:
             jobs = db.fetchInfo("SELECT ProcessingJobID, Status FROM ProcessingJob WHERE DatasetID=? ORDER BY StartedAt DESC", (dataset_id,))
             running = next((job for job in jobs if job['Status'] == 'RUNNING'), None)
             if running:
-                # The active worker already scans the dataset. A later request
-                # can trigger another pass once it finishes.
+                # Request another pass once the active worker finishes its snapshot.
+                with _worker_guard:
+                    _pending_datasets.add(dataset_id)
                 return type('ExistingJob', (), {'processingJobID': running['ProcessingJobID'], 'alreadyRunning': True})()
             if jobs:
                 job_id = jobs[0]['ProcessingJobID']
@@ -489,7 +491,13 @@ def PreprocessingImages(clientAnswer: dict, dbFile: str) -> threading.Thread:
         """Process all tiles and record success or failure persistently."""
         status, error_text = "COMPLETED", None
         try:
-            _preprocess_dataset(dataset_id, dbFile)
+            while True:
+                with _worker_guard:
+                    _pending_datasets.discard(dataset_id)
+                _preprocess_dataset(dataset_id, dbFile)
+                with _worker_guard:
+                    if dataset_id not in _pending_datasets:
+                        break
         except Exception as error:
             status, error_text = "FAILED", str(error)[:2000]
             logger.exception("Dataset preprocessing FAILED: DatasetID=%s", dataset_id)
@@ -502,6 +510,8 @@ def PreprocessingImages(clientAnswer: dict, dbFile: str) -> threading.Thread:
                 """, (status, error_text, job_id))
             finally:
                 worker_db.closeConnection()
+                with _worker_guard:
+                    _pending_datasets.discard(dataset_id)
 
     thread = threading.Thread(target=worker, daemon=False,
                               name=f"PSD-preprocess-{dataset_id}")

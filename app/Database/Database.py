@@ -216,6 +216,7 @@ class Schema(Database):
                     self.TableSchemaRawData()
                     + self.TableSchemaDerivedArtifacts()
                     + self.TableSchemaModel()
+                    + self.TableSchemaGrainMorphology()
                 ):
                     self.executeStatement(statement)
         finally:
@@ -410,6 +411,50 @@ class Schema(Database):
                 FOREIGN KEY(PreprocessingID) REFERENCES Preprocessing(PreprocessingID),
                 FOREIGN KEY(AugmentationID) REFERENCES Augmentation(AugmentationID)
             )""",
+        ]
+
+    @staticmethod
+    def TableSchemaGrainMorphology() -> list[str]:
+        """Additive grain-instance schema; never modify existing PSD tables.
+
+        GrainInstance keeps immutable polygon revisions. One current revision
+        exists per grain key, while old revisions remain for audit/recovery.
+        An annotation set exists even when zero grains are annotated.
+        """
+        return [
+            """CREATE TABLE IF NOT EXISTS GrainAnnotationSet (
+                AnnotationSetID INTEGER PRIMARY KEY,
+                SampleID INTEGER NOT NULL UNIQUE,
+                Status TEXT NOT NULL DEFAULT 'IN_PROGRESS'
+                    CHECK(Status IN ('IN_PROGRESS','COMPLETED')),
+                Revision INTEGER NOT NULL DEFAULT 0,
+                CreatedAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                UpdatedAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY(SampleID) REFERENCES Sample(SampleID) ON DELETE CASCADE
+            )""",
+            """CREATE TABLE IF NOT EXISTS GrainInstance (
+                GrainInstanceRevisionID INTEGER PRIMARY KEY,
+                AnnotationSetID INTEGER NOT NULL,
+                GrainKey TEXT NOT NULL,
+                Revision INTEGER NOT NULL CHECK(Revision > 0),
+                PolygonJSON TEXT NOT NULL CHECK(json_valid(PolygonJSON)),
+                Visibility TEXT NOT NULL DEFAULT 'COMPLETE'
+                    CHECK(Visibility IN ('COMPLETE','PARTIAL','UNCERTAIN')),
+                Source TEXT NOT NULL DEFAULT 'MANUAL'
+                    CHECK(Source IN ('MANUAL','MODEL','CORRECTED')),
+                ModelVersionID INTEGER,
+                IsDeleted INTEGER NOT NULL DEFAULT 0 CHECK(IsDeleted IN (0,1)),
+                IsCurrent INTEGER NOT NULL DEFAULT 1 CHECK(IsCurrent IN (0,1)),
+                CreatedAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE(AnnotationSetID, GrainKey, Revision),
+                FOREIGN KEY(AnnotationSetID) REFERENCES GrainAnnotationSet(AnnotationSetID)
+                    ON DELETE CASCADE,
+                FOREIGN KEY(ModelVersionID) REFERENCES ModelVersion(ModelVersionID)
+            )""",
+            """CREATE UNIQUE INDEX IF NOT EXISTS ux_grain_current
+                ON GrainInstance(AnnotationSetID, GrainKey) WHERE IsCurrent=1""",
+            """CREATE INDEX IF NOT EXISTS ix_grain_annotation_history
+                ON GrainInstance(AnnotationSetID, GrainKey, Revision)""",
         ]
 
     @staticmethod

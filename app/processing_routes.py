@@ -18,9 +18,16 @@ class ProcessingRequest(BaseModel):
     settings: dict
 
 def _database_path():
-    name = os.environ.get('GRAINLENS_DB_FILE')
-    if not name or not Path(name).is_file():
-        raise HTTPException(503, 'Set GRAINLENS_DB_FILE to the application SQLite database')
+    """Use the same SQLite database as the main application."""
+
+    name = os.environ.get(
+        'PSD_DATABASE_PATH',
+        str(Path(__file__).resolve().parent.parent / 'database' / 'database.db')
+    )
+
+    if not Path(name).is_file():
+        raise HTTPException(503, f'Database not found: {name}')
+
     return name
 
 def _project_exists(conn, dataset_id):

@@ -9,6 +9,7 @@ import asyncio
 import json
 import logging
 import os
+import sqlite3
 import tempfile
 from contextlib import contextmanager
 from pathlib import Path as FilePath
@@ -43,6 +44,9 @@ app.include_router(camsizer_router)
 app.include_router(processing_router)
 app.mount('/static', StaticFiles(directory=str(BASE_DIR / 'static')), name='static')
 app.include_router(raf_preview_router)
+# Independent morphology endpoints reuse the same SQLite database and photographs.
+from app.grain_routes import create_grain_router
+app.include_router(create_grain_router(DATABASE_FILE))
 
 
 # SQL identifiers are never taken from requests. Values are bound with ?.
@@ -350,6 +354,28 @@ async def handleSample(clientDataset: str = Form(...), action: str = Form('add')
         if not result.get('success'):
             raise HTTPException(500, 'Photograph registration failed')
         sample_id, dataset_id = result['SampleID'], data['DatasetID']
+        # Idempotent registration: never serialize or recreate a linked raw TFRecord.
+        # A repeated upload may request another preprocessing pass if needed.
+        if result.get('existing') and result.get('TFRecordingID'):
+            with database() as db:
+                linked = db.fetchInfo("""SELECT T.TFRecordingID, T.FilePath
+                    FROM Sample S JOIN TFRecording T
+                      ON T.TFRecordingID=S.TFRecordingID
+                    WHERE S.SampleID=? AND S.DatasetID=?""", (sample_id, dataset_id))
+            if len(linked) != 1 or not os.path.isfile(linked[0]['FilePath']):
+                raise HTTPException(409, 'Registered TFRecord is missing; reset test data explicitly')
+            thread = PreprocessingImages({'DatasetID': dataset_id}, DATABASE_FILE)
+            return {'success': True, 'existing': True, 'SampleID': sample_id,
+                    'label': result['label'], 'TFRecordingID': linked[0]['TFRecordingID'],
+                    'preprocessingStatus': 'RUNNING',
+                    'ProcessingJobID': thread.processingJobID}
+        if result.get('existing'):
+            # A previous registration stopped before the raw TFRecord was linked.
+            # Avoid overwriting an orphaned file; report a recoverable test-data conflict.
+            raw_dir = Path(dbFile=DATABASE_FILE, datasetID=dataset_id).loadPath('tfrecord')
+            raw_path = os.path.join(raw_dir, addDataType(result['label'], 'tfrec'))
+            if os.path.lexists(raw_path):
+                raise HTTPException(409, 'Unlinked raw TFRecord exists; reset test data explicitly')
         with database() as db:
             rows = db.fetchInfo('''SELECT MT.mm0063, MT.mm0125, MT.mm0250,
                 MT.mm0400, MT.mm0500, MT.mm1000
@@ -534,3 +560,10 @@ async def runPrediction(image: UploadFile = File(...), model: str = Form(...),
     finally:
         os.unlink(temp_path)
         await image.close()
+
+@app.get("/grain-morphology")
+async def grain_morphology_page():
+    """Display the German grain morphology annotation interface."""
+    return FileResponse(
+        BASE_DIR / "templates" / "grain_morphology_annotation.html"
+    )
